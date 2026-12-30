@@ -1,0 +1,42 @@
+// 프로그램이 사람 대신 싸워 본다.   node scripts/play.mjs [판 번호]
+// 볼 것은 두 가지다. 다 할 줄 아는 프로그램이 이기는가, 울거나 캐지 않으면 눈에 띄게 힘든가.
+// 숫자를 바꿔 보려면 TUNE 에 적는다.   TUNE='{"FOES.weasel.hp":30,"STAGES.1.den":1500}' node scripts/play.mjs 1
+import * as data from '../game/src/sim/data.js';
+import { createBattle, step } from '../game/src/sim/battle.js';
+import { makeBot, POLICIES } from '../game/src/sim/bot.js';
+const { STAGES, bonesFor } = data;
+
+for (const [path, v] of Object.entries(JSON.parse(process.env.TUNE ?? '{}'))) {
+  const keys = path.split('.'); let o = data; for (const k of keys.slice(0, -1)) o = o[k]; o[keys.at(-1)] = v;
+}
+const SEEDS = Number(process.env.SEEDS ?? 16), LIMIT = 480;
+// 그 판에 올 때쯤 사 두었을 만한 것들
+const setups = [
+  [0, '처음', {}],
+  [1, '아무것도 안 삼', {}],
+  [1, '병아리 꼬리', { chickTail: true }],
+  [1, '긴 다리', { run: true }],
+  [2, '병아리 꼬리', { chickTail: true }],
+  [2, '병아리 꼬리, 암탉', { chickTail: true, hen: true }],
+  [2, '병아리 꼬리, 싸움닭 꼬리', { chickTail: true, fighterTail: true }],
+  [2, '긴 다리, 울음주머니', { run: true, crowFar: true }],
+];
+const only = process.argv[2] === undefined ? null : process.argv[2].split(',').map(Number);
+const pad = (v, n) => String(v).padStart(n);
+console.log('판       산 것                  아는 것   승     시간  닭장  쓰러짐 뺏긴알 깨운알 잡음  캔모이 보냄  뼈');
+setups.forEach(([si, label, owned], row) => {
+  if (only && !only.includes(row)) return;
+  const stage = STAGES[si];
+  for (const [pname, policy] of Object.entries(POLICIES)) {
+    if (!stage.eggs && (pname === 'noCrow' || pname === 'neither')) continue;
+    const bot = makeBot(policy); let wins = 0, time = 0, coop = 0, lost = 0, woken = 0, dug = 0, sent = 0, bones = 0, fell = 0, kills = 0;
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const s = createBattle(stage, owned, seed);
+      while (!s.over && s.t < LIMIT) { step(s, bot(s)); s.events.length = 0; }
+      if (s.over === 'win') { wins++; time += s.t; bones += bonesFor(stage, s.lost, true); }
+      coop += Math.max(0, s.coop.hp) / s.coop.max; lost += s.lost; woken += s.woken; dug += s.dug; sent += s.sent; fell += s.fell; kills += s.kills;
+    }
+    const a = (v) => (v / SEEDS).toFixed(1);
+    console.log(`${stage.name.padEnd(5, '　')} ${label.padEnd(13, '　')} ${pname.padEnd(8)} ${pad(wins, 2)}/${SEEDS} ${pad(wins ? Math.round(time / wins) : '-', 5)}초 ${pad(Math.round(coop / SEEDS * 100), 4)}% ${pad(a(fell), 6)} ${pad(a(lost), 6)} ${pad(a(woken), 6)} ${pad(a(kills), 5)} ${pad(Math.round(dug / SEEDS), 6)} ${pad(a(sent), 5)} ${pad(wins ? (bones / wins).toFixed(1) : '-', 4)}`);
+  }
+});

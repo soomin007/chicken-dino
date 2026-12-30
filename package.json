@@ -2,7 +2,13 @@
   "name": "chicken-dino",
   "private": true,
   "type": "module",
+  "scripts": {
+    "play": "node scripts/play.mjs",
+    "types": "tsc -p game/jsconfig.json",
+    "serve": "node scripts/serve.mjs"
+  },
   "devDependencies": {
-    "playwright": "^1.61.1"
+    "playwright": "1.61.1",
+    "typescript": "^5.8.0"
   }
 }

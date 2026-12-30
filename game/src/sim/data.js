@@ -1,0 +1,168 @@
+// @ts-check
+// 싸움에 쓰는 숫자는 모두 여기에만 적는다. 화면, 가게, 대신 싸워 보는 프로그램이 같은 표를 읽는다.
+// 거리의 단위는 점토 인형을 빚을 때 쓰는 단위와 같다. 병아리 몸길이가 1쯤이다.
+
+/** 규칙이 한 번 도는 시간(초) */
+export const TICK = 1 / 30;
+
+/**
+ * @typedef {'chick'|'fighter'|'hen'} Breed
+ * @typedef {{ name: string, cost: number, wait: number, hp: number, dmg: number, hit: number, reach: number, speed: number, push: number }} BreedStat
+ */
+
+/**
+ * 닭. cost 모이 값, wait 다시 보낼 때까지, hp 체력, dmg 한 번 때리는 힘, hit 한 번 때리는 데 걸리는 시간,
+ * reach 닿는 거리, speed 걸음, push 맞았을 때 밀려나는 거리
+ * @type {Record<Breed, BreedStat>}
+ */
+export const BREEDS = {
+  chick: { name: '병아리', cost: 10, wait: 1.0, hp: 26, dmg: 4, hit: 0.75, reach: 1.0, speed: 3.0, push: 1.0 },
+  fighter: { name: '싸움닭', cost: 25, wait: 2.5, hp: 64, dmg: 11, hit: 1.05, reach: 1.3, speed: 2.5, push: 0.3 },
+  hen: { name: '암탉', cost: 30, wait: 6.0, hp: 56, dmg: 0, hit: 1, reach: 0, speed: 2.0, push: 0.3 },
+};
+
+/** 암탉: lay 알 하나를 낳는 데 걸리는 시간, keep 앞줄에서 떨어져 서는 거리, most 한 마리가 깔아 둘 수 있는 알 */
+export const HEN = { lay: 8, keep: 5, most: 3 };
+
+/** 꼬리와 다리가 하는 일 */
+export const PARTS = {
+  spinReach: 1.9, spinDmg: 4, spinPush: 0.6,      // 싸움닭의 꼬리: 찬 뒤에 돌면서 곁의 적까지 친다
+  stompReach: 2.1, stompDmg: 10, stompPush: 1.3,   // 다리: 알에서 뛰어올랐다 떨어지며 둘레를 밟는다
+  popReach: 1.5, popDmg: 4, popPush: 1.2,          // 알에서 튀어나올 때 곁의 적을 밀쳐 낸다
+  legSpeed: 1.25,                                  // 다리: 걸음이 빨라진다
+  rollSpeed: 2.6, rollStop: 1.4,                   // 암탉의 꼬리: 낳은 알을 수탉 곁으로 굴려 보낸다
+};
+
+/** 천적. feed 잡으면 들어오는 모이, carry 알을 굴려 갈 때의 걸음, grab 알을 물어 굴리기 시작할 때까지, gap 한 무리 안에서 한 마리씩 나오는 사이(가장 짧을 때와 더 벌어지는 폭) */
+export const FOES = {
+  weasel: { name: '족제비', hp: 30, dmg: 5, hit: 0.7, reach: 1.0, speed: 3.6, push: 0.5, feed: 2, carry: 1.6, grab: 0.9, gap: [0.2, 0.25] },
+};
+
+/**
+ * 수탉. mend 쉬면 차오르는 체력(초당), calm 맞지 않고 지나야 차오르기 시작하는 시간,
+ * crowWind 숨을 들이쉬는 시간, crowTime 우는 동안 서 있는 시간, down 쓰러진 뒤 돌아오기까지
+ */
+export const ROOSTER = { hp: 40, mend: 4, calm: 3, crowWind: 0.45, crowTime: 0.95, down: 5 };
+
+/** 지렁이 밭. cap 지렁이 수, worth 한 마리의 모이, time 한 마리 캐는 시간, regrow 한 마리 다시 차는 시간 */
+export const PATCH = {
+  thin: { cap: 10, worth: 3, time: 0.6, regrow: 4 },
+  mid: { cap: 16, worth: 4, time: 0.55, regrow: 3 },
+  fat: { cap: 26, worth: 7, time: 0.55, regrow: 2.2 },
+};
+/** 밭 한가운데에서 이만큼 안에 서 있으면 헤집는다 */
+export const PATCH_R = 1.5;
+
+/** 닭장과 굴에 닿은 것으로 치는 거리, 한 번에 내보낼 수 있는 닭의 수, 맞고 밀려나는 시간 */
+export const COOP_R = 2.4;
+export const DEN_R = 1.6;
+export const MOST_BIRDS = 14;
+export const REEL = 0.25;
+
+/**
+ * @typedef {{ x: number, kind: keyof typeof PATCH }} PatchSpot
+ * @typedef {Object} Stage
+ * @property {string} id
+ * @property {string} name
+ * @property {'yard'|'mouth'|'burrow'} scene  배경 그림
+ * @property {number} length      판의 길이
+ * @property {boolean} eggs       쓰러진 닭이 알로 남는가. 마당에서는 닭장으로 달아난다
+ * @property {number} den         굴의 튼튼함
+ * @property {number} tough       이 판의 천적이 얼마나 센가. 체력과 힘에 곱한다
+ * @property {number} coop        닭장의 튼튼함
+ * @property {number} feed        들고 시작하는 모이
+ * @property {PatchSpot[]} patches
+ * @property {[number, number][]} waves   [나오는 때(초), 마릿수]
+ * @property {{ from: number, every: number, n: number, grow: number, max: number }} loop  정해 둔 무리가 끝난 뒤 되풀이해 나오는 무리
+ * @property {{ step: number, n: number }} rally  굴이 step(0에서 1)만큼 부서질 때마다 n마리가 지키러 나온다
+ * @property {{ win: number, keep: number }} bones  이기면 받는 뼈와 알을 지켰을 때 더 받는 뼈
+ * @property {Breed|null} gift    처음 이겼을 때 되찾는 알
+ */
+
+/** @type {Stage[]} */
+export const STAGES = [
+  {
+    id: 'yard', name: '농장 마당', scene: 'yard', length: 44, eggs: false, den: 650, tough: 0.75, coop: 240, feed: 20,
+    patches: [{ x: 9, kind: 'thin' }, { x: 22, kind: 'mid' }],
+    waves: [[5, 1], [14, 1], [23, 2], [33, 3]],
+    loop: { from: 44, every: 14, n: 4, grow: 0.5, max: 7 },
+    rally: { step: 0.2, n: 3 },
+    bones: { win: 3, keep: 0 }, gift: null,
+  },
+  {
+    id: 'mouth', name: '굴 입구', scene: 'mouth', length: 54, eggs: true, den: 1500, tough: 1, coop: 260, feed: 30,
+    patches: [{ x: 9, kind: 'thin' }, { x: 27, kind: 'mid' }],
+    waves: [[4, 2], [12, 3], [21, 6], [33, 7]],
+    loop: { from: 46, every: 16, n: 8, grow: 1, max: 14 },
+    rally: { step: 0.1, n: 4 },
+    bones: { win: 3, keep: 2 }, gift: 'hen',
+  },
+  {
+    id: 'worms', name: '지렁이 굴', scene: 'burrow', length: 62, eggs: true, den: 1800, tough: 1, coop: 260, feed: 30,
+    patches: [{ x: 9, kind: 'thin' }, { x: 24, kind: 'mid' }, { x: 45, kind: 'fat' }],
+    waves: [[5, 3], [14, 5], [24, 7], [35, 9]],
+    loop: { from: 48, every: 15, n: 10, grow: 1.2, max: 18 },
+    rally: { step: 0.1, n: 5 },
+    bones: { win: 3, keep: 2 }, gift: null,
+  },
+];
+
+/**
+ * @typedef {'chickTail'|'run'|'fighterTail'|'hen'|'crowFar'|'henTail'|'dig'|'crowSoon'|'bin'|'trickle'|'sturdy'} UpgradeId
+ * @typedef {Object} Upgrade
+ * @property {UpgradeId} id
+ * @property {'rooster'|'flock'|'coop'} group  수탉, 닭, 닭장 가운데 어디를 키우는가
+ * @property {string} name
+ * @property {string} text    고르면 달라지는 일. 가게에 그대로 보인다
+ * @property {number} cost    뼈
+ * @property {number} from    이긴 판이 이만큼 되어야 가게에 나온다
+ * @property {UpgradeId} [needs]  먼저 사 두어야 하는 것
+ */
+
+/** @type {Upgrade[]} */
+export const UPGRADES = [
+  { id: 'chickTail', group: 'flock', name: '병아리의 꼬리', cost: 3, from: 1, text: '맞아도 튕겨 나가지 않고, 꼬리로 버티고 서서 적을 막습니다.' },
+  { id: 'run', group: 'rooster', name: '수탉의 긴 다리', cost: 3, from: 1, text: '수탉이 훨씬 빨리 달립니다. 알이 떨어진 곳까지 금방 갑니다.' },
+  { id: 'fighterTail', group: 'flock', name: '싸움닭의 꼬리', cost: 4, from: 2, text: '발로 찬 뒤 몸을 돌려 꼬리로 한 번 더 칩니다. 곁에 있는 적도 함께 맞습니다.' },
+  { id: 'hen', group: 'flock', name: '암탉 깨우기', cost: 3, from: 2, text: '되찾은 알에서 암탉이 깨어납니다. 암탉은 뒤에 서서 알을 낳고, 수탉이 울면 그 알이 병아리로 깨어납니다.' },
+  { id: 'henTail', group: 'flock', name: '암탉의 꼬리', cost: 4, from: 2, needs: 'hen', text: '낳은 알을 꼬리로 밀어 수탉이 있는 곳까지 굴려 보냅니다.' },
+  { id: 'crowFar', group: 'rooster', name: '울음주머니', cost: 4, from: 2, text: '울음이 훨씬 멀리 닿습니다. 뒤에서도 알을 깨울 수 있습니다.' },
+  { id: 'dig', group: 'rooster', name: '땅 파는 발톱', cost: 4, from: 3, text: '지렁이를 훨씬 빨리 캡니다.' },
+  { id: 'crowSoon', group: 'rooster', name: '긴 꽁지', cost: 4, from: 3, text: '한 번 울고 나서 숨을 고르는 시간이 줄어듭니다.' },
+  { id: 'bin', group: 'coop', name: '큰 모이통', cost: 3, from: 3, text: '모이를 더 많이 담아 둘 수 있습니다.' },
+  { id: 'trickle', group: 'coop', name: '모이 주는 통', cost: 4, from: 3, text: '캐지 않아도 저절로 차는 모이가 늘어납니다.' },
+  { id: 'sturdy', group: 'coop', name: '뼈로 덧댄 닭장', cost: 3, from: 3, text: '닭장이 더 오래 버팁니다.' },
+];
+
+/** @typedef {Partial<Record<UpgradeId, boolean>>} Owned */
+
+/**
+ * 산 것을 싸움에 쓰는 숫자로 바꾼다.
+ * @param {Owned} owned
+ */
+export function modsOf(owned) {
+  /** @type {Breed[]} */
+  const breeds = owned.hen ? ['chick', 'fighter', 'hen'] : ['chick', 'fighter'];
+  return {
+    speed: owned.run ? 9.2 : 6.4,           // 수탉의 걸음
+    crowR: owned.crowFar ? 10.5 : 6.5,      // 울음이 닿는 거리
+    crowRest: owned.crowSoon ? 4.5 : 7.5,   // 다시 울 때까지
+    dig: owned.dig ? 1.7 : 1,               // 캐는 빠르기
+    cap: owned.bin ? 150 : 100,             // 모이통
+    trickle: owned.trickle ? 3.5 : 2,     // 저절로 차는 모이(초당)
+    coop: owned.sturdy ? 1.6 : 1,           // 닭장의 튼튼함
+    /** @type {Record<Breed, number>} 보낼 때의 모습. 0 닭, 1 꼬리 */
+    form: { chick: owned.chickTail ? 1 : 0, fighter: owned.fighterTail ? 1 : 0, hen: owned.henTail ? 1 : 0 },
+    breeds,
+  };
+}
+
+/**
+ * 이겼을 때 받는 뼈. 처음 이긴 판은 알을 지킨 만큼 더 받고, 다시 하는 판은 하나만 받는다.
+ * @param {Stage} stage @param {number} lost 천적에게 빼앗긴 알 @param {boolean} first
+ */
+export function bonesFor(stage, lost, first) {
+  if (!first) return 1;
+  const keep = lost === 0 ? stage.bones.keep : lost <= 2 ? Math.max(0, stage.bones.keep - 1) : 0;
+  return stage.bones.win + keep;
+}
