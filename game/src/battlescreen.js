@@ -125,7 +125,7 @@ export async function openBattle(root, index, onDone) {
   const keyDown = (/** @type {KeyboardEvent} */ e) => onKey(e, true), keyUp = (/** @type {KeyboardEvent} */ e) => onKey(e, false);
   window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp);
   for (const [m, dir] of /** @type {[HTMLButtonElement, number][]} */ ([[mvL, -1], [mvR, 1]])) {
-    m.addEventListener('pointerdown', (e) => { m.setPointerCapture(e.pointerId); padMove = dir; m.classList.add('held'); e.preventDefault(); });
+    m.addEventListener('pointerdown', (e) => { try { m.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 누른 것으로 친다 */ } padMove = dir; m.classList.add('held'); e.preventDefault(); });
     const up = () => { if (padMove === dir) padMove = 0; m.classList.remove('held'); };
     m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); m.addEventListener('lostpointercapture', up);
   }
@@ -133,7 +133,7 @@ export async function openBattle(root, index, onDone) {
   let held = false;
   /** @param {PointerEvent} e */
   const aim = (e) => { target = Math.min(b.den.x - 2.5, Math.max(b.coop.x + 2, view.worldX(e.clientX))); view.setTarget(target); };
-  world.addEventListener('pointerdown', (e) => { if (mode === 'intro') { introT = 99; return; } if (mode !== 'play') return; held = true; world.setPointerCapture(e.pointerId); aim(e); });
+  world.addEventListener('pointerdown', (e) => { if (mode === 'intro') { introT = 99; return; } if (mode !== 'play') return; held = true; try { world.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 된다 */ } aim(e); });
   world.addEventListener('pointermove', (e) => { if (held && mode === 'play') aim(e); });
   const release = () => { held = false; };
   world.addEventListener('pointerup', release); world.addEventListener('pointercancel', release);

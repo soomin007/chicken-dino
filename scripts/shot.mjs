@@ -27,8 +27,38 @@ const SCENES = [
   { name: 'mouth-fight-desk', size: 'desk', save: { wins: { yard: true }, owned: { chickTail: true }, seen: { ...seenAll, 'm-crow': false } }, query: '?bot=full&speed=4', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2600 + 9000); } },
   { name: 'mouth-fight-phone', size: 'phone', save: { wins: { yard: true }, owned: { run: true }, seen: seenAll }, query: '?bot=full&speed=4', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2600 + 12000); } },
   { name: 'worms-fight-wide', size: 'wide', save: { wins: { yard: true, mouth: true }, owned: { chickTail: true, fighterTail: true, hen: true }, seen: seenAll }, query: '?bot=full&speed=4', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2600 + 11000); } },
+  // 사람이 하는 조작이 실제 입력으로 되는지 본다
+  { name: 'play-keys', size: 'desk', save: { seen: { intro: true } }, run: async (p) => {
+    await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2900);
+    await p.keyboard.down('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.up('ArrowRight');
+    await hintHas(p, '모이가 모이면');                       // 지렁이 밭에 서서 캤다
+    await p.keyboard.press('Digit1'); await p.waitForTimeout(1200); await p.keyboard.press('Digit1');
+    await hintHas(p, '오른쪽 끝의');                         // 병아리 두 마리를 보냈다
+    await p.keyboard.press('Escape'); await p.waitForSelector('.battle .panel');   // 멈춤
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    if (await p.$('.battle .sheet:not([hidden])')) throw new Error('멈춤이 풀리지 않음');
+  } },
+  { name: 'play-touch', size: 'phone', save: { seen: { intro: true } }, run: async (p) => {
+    await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2900);
+    const box = await p.locator('.world').boundingBox(); if (!box) throw new Error('세상이 안 보임');
+    await p.touchscreen.tap(box.x + box.width * 0.545, box.y + box.height * 0.8);   // 지렁이 밭이 있는 곳을 누른다
+    await hintHas(p, '모이가 모이면');
+    await p.locator('.bird').first().tap(); await p.waitForTimeout(1200); await p.locator('.bird').first().tap();
+    await hintHas(p, '오른쪽 끝의');
+    await p.locator('.mv-r').dispatchEvent('pointerdown', { pointerId: 7, bubbles: true }); await p.waitForTimeout(500);
+    await p.locator('.mv-r').dispatchEvent('pointerup', { pointerId: 7, bubbles: true });
+  } },
+  { name: 'play-crow', size: 'wide', save: { wins: { yard: true }, seen: seenAll }, run: async (p) => {
+    await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2900);
+    if (!(await p.$('.crow.ready'))) throw new Error('울기 단추가 준비되지 않음');
+    await p.locator('.crow').tap(); await p.waitForTimeout(700);
+    if (await p.$('.crow.ready')) throw new Error('울었는데 단추가 그대로임');
+  } },
   { name: 'win-phone', size: 'phone', save: { wins: {}, seen: seenAll }, query: '?bot=full&speed=8', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle .panel', { timeout: 60000 }); await p.waitForTimeout(400); } },
 ];
+
+/** 안내 문구에 이 말이 뜰 때까지 기다린다 @param {import('playwright').Page} p @param {string} text */
+const hintHas = (p, text) => p.waitForFunction((t) => { const h = document.querySelector('.hint'); return !!h && !h.hasAttribute('hidden') && (h.textContent ?? '').includes(t); }, text, { timeout: 12000 });
 
 /** 화면에 보이는 글씨 상자들이 서로 겹치거나 화면 밖으로 나갔는지 잰다 */
 const measure = () => {

@@ -134,9 +134,9 @@ export function thumb(name, i, size, need) {
   const paint = () => {
     const f = frame(name, i), g = c.getContext('2d'); if (!f || !g) return;
     // 발 디딘 자리를 가운데 아래에 두고 몸이 칸을 채우게 한다. 오른쪽으로 길게 드리운 그림자는 잘려도 된다
-    const k = Math.min((c.height * 0.86) / f[6], (c.width * 0.5) / f[5], (c.width * 0.62) / Math.max(1, (f[3] - f[5]) * 0.72));
+    const k = Math.min((c.height * 0.86) / f[6], (c.width * 0.56) / (f[5] * 0.8), (c.width * 0.6) / Math.max(1, (f[3] - f[5]) * 0.7));
     g.clearRect(0, 0, c.width, c.height);
-    draw(g, name, i, c.width * 0.5, c.height * 0.92, k);
+    draw(g, name, i, c.width * 0.54, c.height * 0.92, k);
   };
   if (need) ensure(need).then(paint, () => {}); else paint();
   return c;

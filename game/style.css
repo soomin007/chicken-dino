@@ -42,7 +42,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 14px; border: 2px solid var(--soil-3); background: var(--shade); color: var(--straw); }
 
 /* 지도 */
-.map { box-sizing: border-box; min-height: 100%; max-width: 900px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 18px; position: relative; }
+.map { box-sizing: border-box; min-height: 100%; max-width: 900px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 18px; position: relative; }
 .map-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; }
 .title { flex: 1 1 220px; }
 .title h1 { font-size: 2.3rem; }
@@ -108,7 +108,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .battle .sheet { position: absolute; }
 .stage { position: relative; min-height: 0; }
 .world { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.hud { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: minmax(78px, 1fr) minmax(0, 3.2fr) minmax(78px, 1fr) auto; align-items: end; gap: 6px 8px; padding: 10px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); pointer-events: none; }
+.hud { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: minmax(78px, 1fr) minmax(0, 3.2fr) minmax(78px, 1fr) auto; align-items: end; gap: 6px 8px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); pointer-events: none; }
 .hud .icon-btn { pointer-events: auto; align-self: center; }
 .bar { display: grid; gap: 3px; padding: 4px 9px 7px; border-radius: 12px; background: var(--shade); }
 .bar-name { font-family: var(--display); font-size: 0.92rem; line-height: 1.2; white-space: nowrap; }
