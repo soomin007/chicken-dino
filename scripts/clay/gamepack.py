@@ -1,0 +1,53 @@
+# 구운 그림(out/game/)의 여백을 잘라 game/assets/ 에 모은다.   python scripts/clay/gamepack.py
+# 결과: sheet0.webp ... 와 배경 조각 bg-이름-번호.webp, 그리고 자리표 atlas.json
+#   frames[이름] = [[장 번호, x, y, 너비, 높이, 발 디딘 자리 x, y], ...]  발 디딘 자리는 잘라 낸 그림의 왼쪽 위에서 잰다
+from PIL import Image
+import json, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+O = (os.environ.get('CLAY_OUT') or os.path.join(HERE, 'out')).replace('\\', '/').rstrip('/') + '/game/'
+A = os.path.normpath(os.path.join(HERE, '..', '..', 'game', 'assets')).replace('\\', '/') + '/'
+os.makedirs(A, exist_ok=True)
+meta = json.load(open(O + 'meta.json'))
+SIZE, TILE = 2048, 1024
+
+frames, items = {}, []
+for name, s in meta['strips'].items():
+    im = Image.open(O + name + '.png').convert('RGBA')
+    frames[name] = [None] * s['n']
+    for f in range(s['n']):
+        c = im.crop((f * s['w'], 0, (f + 1) * s['w'], s['h']))
+        bb = c.split()[3].point(lambda v: 255 if v > 3 else 0).getbbox() or (0, 0, 1, 1)
+        t = c.crop(bb)
+        items.append((t.height, name, f, t, s['ax'] - bb[0], (s['h'] - s['ay']) - bb[1]))
+
+# 키 큰 것부터 선반에 채운다
+items.sort(key=lambda i: (-i[0], i[1], i[2]))
+sheets, used = [], []
+cur = None; x = y = rowh = 0
+for h, name, f, t, ax, ay in items:
+    if cur is None or x + t.width + 2 > SIZE:
+        if cur is not None: y += rowh + 2
+        x = 0; rowh = 0
+    if cur is None or y + t.height + 2 > SIZE:
+        cur = Image.new('RGBA', (SIZE, SIZE), (0, 0, 0, 0)); sheets.append(cur); used.append(0); x = y = rowh = 0
+    cur.paste(t, (x, y)); frames[name][f] = [len(sheets) - 1, x, y, t.width, t.height, ax, ay]
+    x += t.width + 2; rowh = max(rowh, t.height); used[-1] = max(used[-1], y + t.height)
+
+total = 0; names = []
+for i, (im, hh) in enumerate(zip(sheets, used)):
+    n = f'sheet{i}.webp'; im.crop((0, 0, SIZE, hh)).save(A + n, 'WEBP', quality=82, alpha_quality=88, method=6)
+    names.append(n); total += os.path.getsize(A + n); print(n, hh, os.path.getsize(A + n) // 1024, 'KB')
+
+bg = {}
+for name, b in meta['bg'].items():
+    if not os.path.exists(O + f'bg.{name}.png'): continue
+    im = Image.open(O + f'bg.{name}.png').convert('RGB'); tiles = []
+    for i in range(0, im.width, TILE):
+        n = f'bg-{name}-{i // TILE}.webp'; im.crop((i, 0, min(im.width, i + TILE), im.height)).save(A + n, 'WEBP', quality=80, method=6)
+        tiles.append(n); total += os.path.getsize(A + n)
+    bg[name] = {'tiles': tiles, 'tile': TILE, 'w': im.width, 'h': im.height, 'floor': b['floor'], 'x0': b['x0']}
+    print('배경', name, im.size, len(tiles), '조각')
+
+json.dump({'px': meta['px'], 'sheets': names, 'frames': frames, 'bg': bg}, open(A + 'atlas.json', 'w'), separators=(',', ':'))
+print('그림', len(items), '장,', len(names), '묶음, 모두', total // 1024, 'KB')

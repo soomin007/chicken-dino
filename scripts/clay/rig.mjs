@@ -32,7 +32,7 @@ export function rig(breed, back, pose = {}) {
   // 부위마다 고른 갈래. 꼬리 a 길고 가늘게 b 굵고 짧게, 다리 a 길게 b 굵게, 앞발 a 큰 손 b 긴 발톱, 턱 a 큰 턱 b 울음주머니
   const pk = { tail: 'b', legs: 'b', arms: 'a', jaw: 'a', ...(back.pick ?? {}) }; const is = (k, v) => (pk[k] === v);
   const b = BREED[breed], F = b.fin; const { tail = 0, legs = 0, arms = 0, jaw = 0, size = 1 } = back;
-  const { step = null, open = 0, lean = 0, up = 0, squash = 0 } = pose;
+  const { step = null, open = 0, lean = 0, up = 0, squash = 0, kick = 0 } = pose;   // kick: 앞쪽 다리를 들어 차는 정도
   const sq = 1 - squash; const st = F.stand * clamp(legs * 0.45 + arms * 0.30 + jaw * 0.25, 0, 1);   // 몸을 세운 정도
   const rx = b.body[0] * mix(1, F.body[0], tail) * (1 + squash * 0.4), ry = b.body[1] * mix(1, F.body[1], tail) * sq, rz = b.body[2] * mix(1, F.body[1], tail);
   const legL = b.legL * mix(1, F.legL * (is('legs', 'a') ? 1.62 : 0.94), legs) * mix(1, sq, 0.8); const hipY = legL + 0.10;
@@ -66,8 +66,9 @@ export function rig(breed, back, pose = {}) {
   for (let i = 0; i < 2; i++) {
     const s = i === 0 ? 1 : -1; const z = rz * mix(0.46, 0.62, legs) * s;
     const wv = step === null ? 0 : (step + i * 0.5) * Math.PI * 2;
-    const ph = step === null ? (i === 0 ? 0.10 : -0.16) : Math.sin(wv) * 0.42 * legL;
-    const lift = step === null ? 0 : Math.max(0, Math.cos(wv)) * 0.24 * legL;
+    const kk = i === 0 ? kick : 0;
+    const ph = (step === null ? (i === 0 ? 0.10 : -0.16) : Math.sin(wv) * 0.42 * legL) + kk * 0.85 * legL;
+    const lift = (step === null ? 0 : Math.max(0, Math.cos(wv)) * 0.24 * legL) + kk * 0.62 * legL;
     const hp = at(-rx * mix(-0.02, 0.22, st), -ry * mix(0.36, 0.34, st));
     const h = [hp[0], hp[1], z];
     const k = [h[0] + 0.16 + 0.16 * legs * b.body[1] + ph * 0.5, mix(hipY * 0.70, h[1] * 0.62, legs) + lift * 0.6, z * 1.10];
@@ -125,4 +126,12 @@ const pal = (...a) => a.flatMap(hex);
 /** 닭장, 천적의 굴, 들판 */
 export function coop() { return { kind: 4, size: 1, left: -1.95, right: 3.05, top: 4.1, u: { uP: pal('a8402c', '8a7f6b', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6') } }; }
 export function den() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('7a5236', '9a948a', '9a948a', '6f8f45', '7c9a4a', '6f8f45', '6f8f45', '6f8f45') } }; }
-export function field() { return { kind: 6, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('7fa35a', 'b3aa9c', 'e9dcc0', '86a94c', '93b166', '9fbf8c', 'a9c8b4', 'fbf6ea'), uWide: 1 } }; }
+export function field(wide = 1) { return { kind: 6, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('7fa35a', 'b3aa9c', 'e9dcc0', '86a94c', '93b166', '9fbf8c', 'a9c8b4', 'fbf6ea'), uWide: wide } }; }
+/** 굴속 배경. variant 1 굴 입구(왼쪽이 바깥으로 열림), 2 굴속. len 은 판의 길이 */
+export function burrow(variant, len) { return { kind: 7, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('8a5f3e', '9a9388', '5d3f2a', '6f8f45', '86a94c', '5a3c28', 'e59a8e', '7c9850'), uVar: variant, uLen: len } }; }
+/** 지렁이 밭. worms 마릿수, thick 굵기, wig 꿈틀거림 */
+export function patch({ worms = 3, thick = 0.07, wig = 0 } = {}) { return { kind: 8, size: 1, left: -1.8, right: 1.8, top: 1.4, u: { uP: pal('4f3423', '6a4630', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'e8998c', 'efe3c6'), uWorm: [worms, thick, wig] } }; }
+/** 뼈(0)와 지렁이(1) */
+export function icon(v) { return { kind: 9, size: 1, left: -1.0, right: 1.0, top: 1.6, u: { uP: pal('efe6cf', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'e8998c', 'efe3c6'), uVar: v } }; }
+/** 굴속에 있는 천적의 굴: 풀 대신 마른 짚이 덮여 있다 */
+export function denIn() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('6b4a32', '8f887c', '8f887c', 'c9a85c', 'd2b56a', 'c9a85c', 'c9a85c', 'c9a85c') } }; }

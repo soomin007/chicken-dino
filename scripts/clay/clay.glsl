@@ -401,16 +401,69 @@ vec2 thing(vec3 p){
   res = un(res, vec2(hill(p, -8.0, 4.2, 0.85, 0.22, 2.4), 8.0));
   res = un(res, vec2(hill(p, -11.0, 6.3, 1.15, 0.17, 4.4), 13.0));
   // 울타리
-  { float px = clamp(floor(p.x / 1.7 + 0.5), -9.0, 9.0) * 1.7; float tl = (hash3(vec3(px, 3.0, 1.0)) - 0.5) * 0.16; vec3 q = p - vec3(px, 0.78, -3.0); q.xy = rot(tl) * q.xy; float f = box(q, vec3(0.15, 0.82, 0.08), 0.06);
-    vec3 r = p - vec3(0.0, 0.62 + 0.03 * sin(p.x * 1.1), -2.92); f = min(f, max(length(r.yz * vec2(1.0, 1.7)) - 0.10, abs(p.x) - 16.0)); r.y -= 0.52; f = min(f, max(length(r.yz * vec2(1.0, 1.7)) - 0.10, abs(p.x) - 16.0)); res = un(res, vec2(f * 0.8, 3.0)); }
+  { float px = clamp(floor(p.x / 1.7 + 0.5), -9.0 * uWide, 9.0 * uWide) * 1.7; float tl = (hash3(vec3(px, 3.0, 1.0)) - 0.5) * 0.16; vec3 q = p - vec3(px, 0.78, -3.0); q.xy = rot(tl) * q.xy; float f = box(q, vec3(0.15, 0.82, 0.08), 0.06);
+    vec3 r = p - vec3(0.0, 0.62 + 0.03 * sin(p.x * 1.1), -2.92); f = min(f, max(length(r.yz * vec2(1.0, 1.7)) - 0.10, abs(p.x) - 16.0 * uWide)); r.y -= 0.52; f = min(f, max(length(r.yz * vec2(1.0, 1.7)) - 0.10, abs(p.x) - 16.0 * uWide)); res = un(res, vec2(f * 0.8, 3.0)); }
   // 구름
-  for (int j = 0; j < 4; j++){ float f = float(j); vec3 o = vec3(-10.5 + f * 7.1 + 1.2 * sin(f * 5.0), 9.55 + 0.75 * sin(f * 2.7), -13.4); vec3 q = p - o; if (length(q * vec3(0.5, 1.0, 1.0)) > 2.6){ res = un(res, vec2(length(q * vec3(0.5, 1.0, 1.0)) - 1.9, 4.0)); continue; }
+  vec3 pc = p; if (uWide > 1.5) pc.x = mod(p.x + 14.2, 28.4) - 14.2;   // 넓게 구울 때는 구름이 되풀이된다
+  for (int j = 0; j < 4; j++){ float f = float(j); vec3 o = vec3(-10.5 + f * 7.1 + 1.2 * sin(f * 5.0), 9.55 + 0.75 * sin(f * 2.7), -13.4); vec3 q = pc - o; if (length(q * vec3(0.5, 1.0, 1.0)) > 2.6){ res = un(res, vec2(length(q * vec3(0.5, 1.0, 1.0)) - 1.9, 4.0)); continue; }
     float c = ell(q, vec3(1.55, 0.62, 0.6)); c = smin(c, ell(q - vec3(-0.75, 0.28, 0.1), vec3(0.75, 0.62, 0.55)), 0.18); c = smin(c, ell(q - vec3(0.35, 0.46, 0.1), vec3(0.9, 0.78, 0.6)), 0.18); res = un(res, vec2(c, 4.0)); }
   // 풀 포기와 돌
   { float zc = -1.9; for (int k = 0; k < 2; k++){ float zz = k == 0 ? -2.35 : 2.55; float id = floor(p.x / 0.92 + 0.5); float jx = hash3(vec3(id, float(k), 7.0)); vec3 q = p - vec3(id * 0.92 + (jx - 0.5) * 0.4, 0.0, zz + (hash3(vec3(id, 2.0, float(k))) - 0.5) * 0.6);
       if (jx > 0.34){ float h = 0.26 + 0.24 * hash3(vec3(id, 9.0, float(k))); float g = 1e3; for (int m = 0; m < 3; m++){ float a = (float(m) - 1.0) * 0.42; g = min(g, cone(q, vec4(a * 0.16, 0.0, 0.0, 0.075), vec4(a * h * 1.1, h, 0.02, 0.022))); } res = un(res, vec2(g * 0.7, 6.0)); }
       else if (jx < 0.10) res = un(res, vec2(ell(q, vec3(0.24, 0.15, 0.19)) * 0.7, 2.0)); else res = un(res, vec2(0.42 + q.y * 0.3, 6.0)); } }
   return res;
+}
+#elif KIND == 7
+// 굴속: 흙바닥, 울퉁불퉁한 뒷벽, 낮은 천장, 박힌 돌, 늘어진 뿌리. uVar 1 이면 왼쪽 끝이 바깥으로 열려 있고, 2 면 벽에서 지렁이가 나온다
+uniform float uVar, uLen;
+float outside(float x){ return uVar < 1.5 ? smoothstep(-uLen * 0.5 + 15.0, -uLen * 0.5 + 8.0, x) : 0.0; }
+float hill(vec3 p, float z, float base, float amp, float fq, float ph){ float h = base + amp * (sin(p.x * fq + ph) + 0.5 * sin(p.x * fq * 2.3 + ph * 1.7)); vec3 q = vec3(p.x, p.y - h, p.z - z); return smin(max(q.y, abs(q.z) - 0.55), length(vec2(max(q.y + 0.3, 0.0), q.z)) - 0.55, 0.3) * 0.62; }
+float roofY(float x){ return 6.5 + 0.45 * sin(x * 0.37) + 0.25 * sin(x * 0.91 + 1.3) + outside(x) * 10.0; }
+vec2 thing(vec3 p){
+  float op = outside(p.x);
+  float n = (vnoise(p * 0.55) - 0.5) * 0.9 + (vnoise(p * 1.7 + 7.0) - 0.5) * 0.3;
+  float back = p.z + 2.7 + n * 0.8 + op * 15.0;
+  float top = max(roofY(p.x) - p.y + n * 0.5, p.z - 1.2);
+  vec2 res = vec2(smin(back, top, 1.1) * 0.7, 1.0);
+  if (uVar < 1.5){ res = un(res, vec2(hill(p, -5.2, 2.2, 0.55, 0.32, 0.6), 7.0)); res = un(res, vec2(hill(p, -8.0, 4.2, 0.85, 0.22, 2.4), 8.0)); }
+  // 벽에 박힌 돌
+  { float id = floor(p.x / 2.6); float h1 = hash3(vec3(id, 3.0, 1.0)), h2 = hash3(vec3(id, 5.0, 2.0)); if (h1 > 0.3){ vec3 o = vec3((id + 0.5) * 2.6 + (h2 - 0.5) * 1.0, 0.9 + h1 * 4.2, -2.55 + (h2 - 0.5) * 0.3 - op * 15.0); float r = 0.30 + 0.34 * h2; res = un(res, vec2(ell(p - o, vec3(r * 1.3, r * 0.85, r)) * 0.8, 2.0)); } }
+  // 바닥에 구르는 돌
+  { float id = floor(p.x / 1.9 + 0.3); float h1 = hash3(vec3(id, 8.0, 4.0)); if (h1 > 0.55){ vec3 o = vec3((id + 0.2) * 1.9, 0.02, (h1 > 0.78 ? 2.6 : -1.9) + (h1 - 0.7) * 1.2); float r = 0.14 + 0.2 * hash3(vec3(id, 1.0, 6.0)); res = un(res, vec2(ell(p - o, vec3(r * 1.3, r * 0.8, r)) * 0.8, 2.0)); } }
+  // 천장에서 늘어진 뿌리
+  { float id = floor(p.x / 3.3); float h1 = hash3(vec3(id, 2.0, 9.0)), h2 = hash3(vec3(id, 6.0, 3.0)); float x0 = (id + 0.5) * 3.3 + (h1 - 0.5) * 1.6; float ry = roofY(x0);
+    if (ry < 9.0){ float z0 = -1.9 + h2 * 2.4; float len = 1.1 + 2.0 * h2; vec3 a = vec3(x0, ry + 0.5, z0), m = vec3(x0 + (h1 - 0.5) * 0.7, ry - len * 0.55, z0 + 0.1), e = vec3(x0 + (h2 - 0.5) * 1.1, ry - len, z0 + 0.25);
+      float rt = smin(cone(p, vec4(a, 0.16), vec4(m, 0.09)), cone(p, vec4(m, 0.09), vec4(e, 0.03)), 0.06);
+      rt = min(rt, cone(p, vec4(m, 0.06), vec4(m + vec3((h2 - 0.5) * 1.3, -0.55, 0.15), 0.02))); res = un(res, vec2(rt * 0.8, 3.0)); } }
+  // 벽에서 고개를 내민 지렁이
+  if (uVar > 1.5){ float id = floor(p.x / 4.7 + 0.4); float h1 = hash3(vec3(id, 4.0, 7.0)), h2 = hash3(vec3(id, 9.0, 5.0)); vec3 o = vec3((id + 0.1) * 4.7 + h1, 1.4 + h2 * 2.4, -2.45);
+    vec3 k = o + vec3(0.1, 0.25, 0.55), e = o + vec3(0.28 + (h1 - 0.5) * 0.5, -0.12, 0.85); res = un(res, vec2(smin(cone(p, vec4(o, 0.17), vec4(k, 0.16)), cone(p, vec4(k, 0.16), vec4(e, 0.12)), 0.08) * 0.8, 13.0)); }
+  return res;
+}
+#elif KIND == 8
+// 지렁이 밭: 헤집은 흙더미와 고개를 내민 지렁이. uWorm 은 마릿수, 굵기, 꿈틀거림
+uniform vec3 uWorm;
+vec2 thing(vec3 p){
+  float m = ell(p - vec3(0.0, -0.10, 0.0), vec3(1.55, 0.42, 0.95));
+  m = smin(m, ell(p - vec3(-0.7, 0.0, 0.3), vec3(0.6, 0.30, 0.5)), 0.2); m = smin(m, ell(p - vec3(0.75, -0.02, -0.25), vec3(0.65, 0.34, 0.5)), 0.2);
+  m += (vnoise(p * 3.2) - 0.5) * 0.16;
+  vec2 res = vec2(m, 1.0);
+  for (int j = 0; j < 5; j++){ float f = float(j); vec3 o = vec3(-1.2 + f * 0.6 + hash3(vec3(f, 2.0, 5.0)) * 0.3, 0.16 + 0.1 * hash3(vec3(f, 7.0, 1.0)), 0.55 * sin(f * 2.4)); res = un(res, vec2(ell(p - o, vec3(0.16, 0.11, 0.13)), 2.0)); }
+  for (int j = 0; j < 6; j++){ if (float(j) >= uWorm.x) break; float f = float(j);
+    vec3 o = vec3(-1.05 + f * 0.42 + 0.2 * sin(f * 3.7), 0.16, 0.42 * sin(f * 1.9 + 1.0)); float a = (hash3(vec3(f, 3.0, 8.0)) - 0.5) * 1.6 + uWorm.z * sin(f * 2.0 + 1.0); float h = 0.42 + 0.25 * hash3(vec3(f, 5.0, 2.0)); float r = uWorm.y;
+    vec3 k = o + vec3(sin(a) * 0.10, h * 0.6, 0.0), e = o + vec3(sin(a) * 0.36, h, 0.06);
+    res = un(res, vec2(smin(cone(p, vec4(o, r), vec4(k, r)), cone(p, vec4(k, r), vec4(e, r * 0.8)), 0.04), 13.0)); }
+  return res;
+}
+#elif KIND == 9
+// 화면과 가게에 쓰는 작은 것. uVar 0 뼈, 1 지렁이
+uniform float uVar;
+vec2 thing(vec3 p){
+  if (uVar < 0.5){ vec3 q = p - vec3(0.0, 0.78, 0.0); q.xy = rot(0.6) * q.xy; float d = cone(q, vec4(-0.55, 0.0, 0.0, 0.13), vec4(0.55, 0.0, 0.0, 0.13));
+    for (int i = 0; i < 4; i++){ vec3 o = vec3(i < 2 ? -0.6 : 0.6, (i % 2 == 0) ? 0.15 : -0.15, 0.0); d = smin(d, length(q - o) - 0.19, 0.08); } return vec2(d, 1.0); }
+  float d = 1e3; vec3 a = vec3(-0.7, 0.22, 0.0);
+  for (int i = 1; i <= 6; i++){ float s = float(i) / 6.0; vec3 b = vec3(-0.7 + 1.4 * s, 0.22 + 0.22 * sin(s * 6.283) + 0.3 * s * s, 0.12 * sin(s * 9.0)); d = smin(d, cone(p, vec4(a, 0.15), vec4(b, 0.15 - 0.03 * s)), 0.05); a = b; }
+  return vec2(d, 13.0);
 }
 #endif
 
@@ -420,7 +473,7 @@ vec2 map(vec3 p){
 #if KIND == 0
   vec3 bc = vec3(-0.75, uHead.y * 0.55, 0.0), bs = vec3(4.2, uHead.y * 0.62 + 0.8, 1.5);
 #else
-#if KIND == 6
+#if KIND == 6 || KIND == 7
   vec3 bc = vec3(0.0, 6.0, -5.0), bs = vec3(60.0, 30.0, 30.0);
 #elif KIND >= 4
   vec3 bc = vec3(0.0, 1.8, 0.0), bs = vec3(3.4, 2.6, 1.8);
@@ -444,7 +497,7 @@ vec2 map(vec3 p){
     }
     r.x *= 0.80;
   }
-#if KIND == 6
+#if KIND == 6 || KIND == 7
   float g6 = p.y + (vnoise(vec3(p.xz * 0.9, 2.0)) - 0.5) * 0.10 + (vnoise(vec3(p.xz * 3.0, 5.0)) - 0.5) * 0.03; r = un(r, vec2(g6 * 0.9, 9.0)); r = un(r, vec2(p.z + 16.0, 10.0));
   return r;
 #endif
@@ -506,10 +559,16 @@ vec3 albedo(vec3 p, float id, out float gloss){
   else if (id == 7.0) c = uCream; else if (id == 13.0) c = uMask;
 #elif KIND >= 4
   c = uP[0]; gloss = 0.30;
+#if KIND == 7
+  if (id == 1.0){ c = mix(uP[0], uP[5], smoothstep(0.9, 1.15, b.z)); c *= 0.92 + 0.10 * sin(b.y * 2.6 + vnoise(b * 0.8) * 5.0); }
+#endif
 #if KIND == 5
   if (id == 1.0) c = mix(c, vec3(0.012, 0.008, 0.007), smoothstep(0.02, -0.02, denHole(b) - 0.02) * smoothstep(1.55, 0.75, b.z));
 #endif
   if (id == 2.0) c = uP[1]; else if (id == 3.0) c = uP[2]; else if (id == 6.0) c = uP[3]; else if (id == 7.0) c = uP[4]; else if (id == 8.0) c = uP[5]; else if (id == 13.0) c = uP[6]; else if (id == 4.0) c = uP[7]; else if (id == 11.0){ c = vec3(0.020, 0.014, 0.012); gloss = 0.05; }
+#if KIND == 7
+  else if (id == 9.0){ c = mix(uGround, uP[7], outside(b.x)); gloss = 0.10; }
+#endif
   else if (id == 9.0){ c = uGround; gloss = 0.10; } else if (id == 10.0){ c = mix(uWall, uWall * vec3(0.80, 0.90, 1.0), clamp(p.y / 14.0, 0.0, 1.0)); gloss = 0.02; }
   { float m = vnoise(b * 1.3 + 4.0) * 0.6 + vnoise(b * 5.0 + 9.0) * 0.4; if (id != 10.0) c *= 0.86 + 0.26 * m; }
   return c;
@@ -577,16 +636,18 @@ void main(){
   vec2 jit = vec2(rnd() + rnd(), rnd() + rnd()) * 0.75 - 0.75 + 0.5;
   vec2 xy = (px + jit - uCell * 0.5) * uScale;
   vec3 fw = normalize(vec3(0.0, -sin(uTilt), -cos(uTilt))), up = vec3(0.0, cos(uTilt), -sin(uTilt)), rt = vec3(1.0, 0.0, 0.0);
-  vec3 ro = vec3(uLook, 0.0) + rt * xy.x + up * xy.y - fw * (KIND == 6 ? 24.0 : 14.0), rd = fw;
+  vec3 ro = vec3(uLook, 0.0) + rt * xy.x + up * xy.y - fw * (KIND == 6 || KIND == 7 ? 24.0 : 14.0), rd = fw;
 
   vec3 col = vec3(0.0), thr = vec3(1.0); float alpha = 1.0;
-#if KIND == 6
+#if KIND == 7
+  vec3 LC = vec3(-12.0, 17.0, 24.0); float LR = 5.0; vec3 LE = vec3(1.0, 0.86, 0.68) * 62.0;
+#elif KIND == 6
   vec3 LC = vec3(-18.0, 38.0, 31.0); float LR = 6.0; vec3 LE = vec3(1.0, 0.90, 0.76) * 58.0;
 #else
   vec3 LC = vec3(-3.6, 7.6, 6.2) * 1.6; float LR = 2.6; vec3 LE = vec3(1.0, 0.90, 0.76) * 33.0;
 #endif
   for (int b = ZERO; b < 4; b++){
-    float id; float t = march(ro, rd, KIND == 6 ? 80.0 : 40.0, id);
+    float id; float t = march(ro, rd, KIND == 6 || KIND == 7 ? 80.0 : 40.0, id);
     if (t < 0.0){ if (b == 0 && uSprite == 1) alpha = 0.0; col += thr * sky(rd); break; }
     vec3 p = ro + rd * t;
     if (b == 0 && uSprite == 1 && id == 9.0){
