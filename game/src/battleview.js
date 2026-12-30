@@ -1,0 +1,345 @@
+// @ts-check
+// 싸움을 그린다. 규칙(sim)의 상태를 읽기만 하고 바꾸지 않는다.
+import { draw, drawBg, px, count, frame } from './assets.js';
+import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R } from './sim/data.js';
+
+/**
+ * @typedef {import('./sim/battle.js').Battle} Battle
+ * @typedef {import('./sim/battle.js').Unit} Unit
+ * @typedef {import('./sim/battle.js').Egg} Egg
+ * @typedef {import('./sim/battle.js').Happening} Happening
+ * @typedef {{ type: string, x: number, y: number, t: number, life: number, r?: number, text?: string, kind?: string, color?: string, vx?: number, vy?: number, size?: number, soft?: boolean }} Fx
+ */
+
+/** 한 걸음 주기에 가는 거리. 발이 미끄러지지 않게 걷는 그림을 간 거리에 맞춘다 */
+const STRIDE = { chick: 1.5, fighter: 2.2, hen: 1.8, weasel: 3.0 };
+const FONT = 'Jua, "Gowun Dodum", sans-serif';
+const CREAM = '#fbf3dc', INK = '#2b1d14', RED = '#d8412f', GOLD = '#ffd678';
+
+/**
+ * @param {HTMLCanvasElement} canvas 세상을 그릴 곳
+ * @param {HTMLCanvasElement} mini 위쪽의 작은 지도
+ */
+export function createView(canvas, mini) {
+  const got = canvas.getContext('2d'), gotMini = mini.getContext('2d');
+  if (!got || !gotMini) throw new Error('이 브라우저에서는 그림을 그릴 수 없습니다');
+  const ctx = got, mctx = gotMini;
+  let W = 0, H = 0, dpr = 1, s = 40, gy = 0, k = 1;
+  let camX = 0, lead = 0, clock = 0, shake = 0, mask = 0;
+  let coopHit = -9, denHit = -9, roosterHit = -9, downFrom = 0, endT = -1, prevRooster = 0, lastDirt = 0;
+  /** @type {number|null} 가운데에 둘 자리. 판을 시작할 때 굴에서 닭장까지 훑어 보일 때 쓴다 */
+  let focus = null;
+  /** @type {number|null} 눌러서 가라고 한 자리 */
+  let target = null;
+  /** @type {Map<number, number>} */ const prev = new Map();
+  /** @type {Map<number, number>} */ const squash = new Map();
+  /** @type {Map<number, number>} */ const born = new Map();
+  /** @type {Fx[]} */ let fx = [];
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  const sx = (/** @type {number} */ x) => W / 2 + (x - camX) * s;
+  const rowY = (/** @type {number} */ row) => (row * 0.38 + 0.12) * s;
+  const ROOSTER_ROW = 0.55;
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    if (!W || !H) return;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    // 가로로는 14에서 26단위가 보이게 한다
+    s = Math.max(W / 26, Math.min(W / 14, H / 15));
+    k = s / px();
+    const below = Math.min(3.1, Math.max(2.2, (H / s) * 0.26));
+    gy = Math.round(H - below * s);
+    mini.width = Math.max(1, Math.round(mini.clientWidth * dpr)); mini.height = Math.max(1, Math.round(mini.clientHeight * dpr));
+  }
+
+  /** 규칙이 한 번 돌기 전에 불러서, 그 사이를 부드럽게 이어 그릴 수 있게 한다 @param {Battle} b */
+  function snap(b) {
+    prev.clear(); prevRooster = b.rooster.x;
+    for (const u of b.units) prev.set(u.id, u.x);
+    for (const e of b.eggs) prev.set(e.id, e.x);
+  }
+  const at = (/** @type {number} */ id, /** @type {number} */ x, /** @type {number} */ a) => { const p = prev.get(id); return p === undefined ? x : p + (x - p) * a; };
+
+  /** 수탉이 보이는 자리. 쓰러지면 알이 되어 닭장 앞으로 굴러 돌아간다 @param {Battle} b @param {number} a */
+  function roosterX(b, a) {
+    const r = b.rooster;
+    if (r.state === 'down' && b.stage.eggs) { const p = Math.min(1, r.st / ROOSTER.down), e = p * p * (3 - 2 * p); return downFrom + (b.coop.x + 3.5 - downFrom) * e; }
+    return prevRooster + (r.x - prevRooster) * a;
+  }
+
+  /** @param {number} x @param {number} y @param {number} n @param {string} color @param {number} [size] */
+  function puff(x, y, n, color, size = 0.22) {
+    for (let i = 0; i < n; i++) fx.push({ type: 'blob', x: x + (rnd() - 0.5) * 0.8, y: y + rnd() * 0.4, vx: (rnd() - 0.5) * 3, vy: 1 + rnd() * 2.5, size: size * (0.6 + rnd() * 0.8), color, t: 0, life: 0.35 + rnd() * 0.25 });
+  }
+  /** @param {number} x @param {number} y @param {string} text @param {string} [kind] */
+  function num(x, y, text, kind) { fx.push({ type: 'num', x, y, text, kind, t: 0, life: 0.9 }); }
+
+  /** 규칙에서 일어난 일을 그림으로 옮긴다 @param {Happening} ev @param {Battle} b */
+  function onEvent(ev, b) {
+    switch (ev.type) {
+      case 'send': if (ev.id) born.set(ev.id, clock); puff(ev.x - 0.6, 0.1, 3, '#efe3c6', 0.16); break;
+      case 'spawn': if (ev.id) born.set(ev.id, clock); break;
+      case 'hit': if (ev.id) squash.set(ev.id, clock); fx.push({ type: 'star', x: ev.x + (ev.kind === 'weasel' ? 0.1 : -0.3), y: 0.7 + rnd() * 0.6, t: 0, life: 0.16 }); break;
+      case 'fall': puff(ev.x, 0.3, 6, ev.kind === 'weasel' ? '#8a5f3e' : '#f3dc9c'); if (ev.kind === 'weasel' && ev.n) num(ev.x, 1.4, '+' + ev.n, 'worm'); break;
+      case 'flee': puff(ev.x, 0.3, 4, '#f3dc9c'); break;
+      case 'hatch': fx.push({ type: 'shell', x: ev.x, y: 0, kind: ev.kind, t: 0, life: 1.6 }); puff(ev.x, 0.3, 5, '#fbf3dc', 0.16); if (ev.id) born.set(ev.id, clock - 1); break;
+      case 'crow': fx.push({ type: 'ring', x: ev.x, y: 0, r: b.mods.crowR, t: 0, life: 0.6 }); break;
+      case 'worm': num(ev.x, 2.1, '+' + (ev.n ?? 0), 'worm'); break;
+      case 'stolen': puff(ev.x, 0.5, 5, '#3a281b'); break;
+      case 'coop': coopHit = clock; if (rnd() < 0.5) puff(b.coop.x + 2, 1 + rnd(), 2, '#c8b08a', 0.14); break;
+      case 'den': denHit = clock; if (rnd() < 0.6) puff(b.den.x - 1.8, 0.6 + rnd() * 1.4, 2, '#6b4a32', 0.18); break;
+      case 'stomp': fx.push({ type: 'wave', x: ev.x, y: 0, r: PARTS.stompReach, t: 0, life: 0.34 }); shake = 0.22; puff(ev.x, 0.1, 8, '#b99a78'); break;
+      case 'pop': fx.push({ type: 'wave', x: ev.x, y: 0, r: PARTS.popReach, t: 0, life: 0.26, soft: true }); break;
+      case 'spin': fx.push({ type: 'swoosh', x: ev.x, y: 0, r: PARTS.spinReach, t: 0, life: 0.2 }); break;
+      case 'peck': roosterHit = clock; fx.push({ type: 'star', x: ev.x, y: 1.8, t: 0, life: 0.2, size: 1.5 }); break;
+      case 'down': downFrom = ev.x; puff(ev.x, 1, 8, RED); break;
+      case 'back': puff(ev.x, 1, 6, '#efe3c6'); break;
+      case 'win': endT = 0; shake = 0.5; for (let i = 0; i < 5; i++) fx.push({ type: 'bone', x: b.den.x - 1, y: 1, vx: -2 - rnd() * 5, vy: 7 + rnd() * 4, t: -i * 0.09, life: 1.5 }); puff(b.den.x - 1, 1, 14, '#6b4a32', 0.34); break;
+      case 'lose': endT = 0; shake = 0.4; puff(b.coop.x, 1.5, 14, '#c8b08a', 0.3); break;
+    }
+  }
+
+  /** @param {number} x @param {number} y @param {number} rx @param {number} ry */
+  function oval(x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2); }
+
+  /** @param {Battle} b @param {Egg} e @param {number} a @param {number} rx 수탉이 보이는 자리 @param {boolean} ready */
+  function drawEgg(b, e, a, rx, ready) {
+    const x = at(e.id, e.x, a), X = sx(x), Y = gy + rowY(((e.id * 37) % 7) / 3.5 - 1) * 0.7 + 0.1 * s;
+    if (X < -60 || X > W + 60) return;
+    const r = b.rooster, up = r.state !== 'down' && r.state !== 'flee';
+    const near = up && Math.abs(e.x - r.x) <= b.mods.crowR;
+    const winding = r.state === 'crow' && !r.crowed && near;
+    const p = prev.get(e.id), moving = p !== undefined && Math.abs(e.x - p) > 0.001;
+    if (e.by) { ctx.strokeStyle = RED; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.5 + 0.4 * Math.sin(clock * 12); oval(X, Y - 0.1 * s, 0.62 * s, 0.2 * s); ctx.stroke(); ctx.globalAlpha = 1; }
+    else if (near) { ctx.fillStyle = GOLD; ctx.globalAlpha = ready ? 0.34 + 0.2 * Math.sin(clock * 7) : 0.16; oval(X, Y - 0.05 * s, 0.7 * s, 0.2 * s); ctx.fill(); ctx.globalAlpha = 1; }
+    const drop = e.age < 0.22 ? (1 - e.age / 0.22) * 0.6 * s : 0;
+    draw(ctx, `egg.${e.breed}.${winding ? 'crack' : 'whole'}`, 0, X, Y - drop, k * 1.3, { rot: (moving ? x * 2.4 : 0) + (winding ? Math.sin(clock * 48) * 0.16 : 0) + 0.0001, lift: 15 });
+  }
+
+  /** @param {Battle} b @param {Unit} u @param {number} a */
+  function drawUnit(b, u, a) {
+    const x = at(u.id, u.x, a);
+    const X0 = sx(x); if (X0 < -220 || X0 > W + 220) return;
+    const hit = clock - (squash.get(u.id) ?? -9) < 0.11;
+    let name = '', i = 0, flip = false, dx = 0, dy = 0, alpha = Math.min(1, (clock - (born.get(u.id) ?? -9)) / 0.18);
+    if (u.side === 'us') {
+      const kind = /** @type {import('./sim/data.js').Breed} */ (u.kind), base = `${kind}.${u.form}.`;
+      const stride = STRIDE[kind] * (u.form >= 2 ? 1.35 : 1);
+      switch (u.state) {
+        case 'walk': name = base + 'walk'; i = (x / stride) * 8; break;
+        case 'hit': { const p = Math.min(0.999, u.st / BREEDS[kind].hit); name = base + 'hit'; i = p * count(name); if (kind === 'chick') dx = Math.sin(Math.PI * p) * 0.3; break; }
+        case 'reel': name = base + 'hurt'; break;
+        case 'lay': name = base + 'lay'; i = u.st < 0.5 ? 0 : 1; break;
+        case 'pop': { const tall = u.form >= 2, p = Math.min(1, u.st / (tall ? 0.35 : 0.6)); name = base + 'idle'; dy = Math.sin(Math.PI * p) * (tall ? 2.4 : 0.9); break; }
+        case 'flee': name = base + 'walk'; i = (-x / stride) * 10; flip = true; break;
+        default: name = base + 'idle'; i = clock * 2 + u.id;
+      }
+      if (b.over === 'win') dy += Math.abs(Math.sin(clock * 9 + u.id)) * 0.4;
+      dx -= 0.25;
+    } else {
+      const f = FOES.weasel;
+      switch (u.state) {
+        case 'walk': name = 'weasel.0.walk'; i = (-x / STRIDE.weasel) * 8; break;
+        case 'hit': { const p = Math.min(0.999, u.st / f.hit); name = 'weasel.0.hit'; i = p * 3; dx = -Math.sin(Math.PI * p) * 0.35; break; }
+        case 'grab': name = 'weasel.0.grab'; i = Math.min(1, (u.st / f.grab) * 2); break;
+        case 'carry': name = 'weasel.0.carry'; i = (x / STRIDE.weasel) * 8; break;
+        case 'stun': name = 'weasel.0.hurt'; dx = Math.sin(clock * 44) * 0.06; break;
+        case 'reel': name = 'weasel.0.hurt'; break;
+        default: name = 'weasel.0.idle';
+      }
+      dx += u.state === 'carry' ? -0.9 : 0.7;
+      if (b.over === 'win') alpha = Math.max(0, 1 - endT * 1.6);
+    }
+    draw(ctx, name, i, X0 + dx * s, gy + rowY(u.row) - dy * s, k, { flip, sx: hit ? 1.1 : 1, sy: hit ? 0.86 : 1, alpha });
+  }
+
+  /** @param {Battle} b @param {number} x */
+  function drawRooster(b, x) {
+    const r = b.rooster, base = `rooster.${mask}.`, X = sx(x), Y = gy + rowY(ROOSTER_ROW);
+    const stride = mask & 1 ? 3.4 : 2.6, hit = clock - roosterHit < 0.12;
+    let name = base + 'idle', i = clock * 2, flip = r.face < 0;
+    if (b.over === 'win') { name = base + 'crow'; i = 1 + (Math.floor(clock * 3) % 2); flip = false; }
+    else if (b.over === 'lose') { name = base + 'hurt'; i = 0; }
+    else switch (r.state) {
+      case 'run': name = base + 'walk'; i = ((r.face > 0 ? x : -x) / stride) * 8; break;
+      case 'dig': name = base + 'dig'; i = clock * 8; break;
+      case 'crow': name = base + 'crow'; i = r.st < ROOSTER.crowWind ? 0 : r.st < ROOSTER.crowWind + 0.12 ? 1 : 2; break;
+      case 'flee': name = base + 'walk'; i = (-x / stride) * 8; flip = true; break;
+      case 'down':
+        if (b.stage.eggs) draw(ctx, 'egg.rooster.whole', 0, X, Y, k * 1.4, { rot: x * 2.2 + 0.0001, lift: 17 });
+        return;
+    }
+    // 발밑의 둥근 띠로 수탉이 어디 있는지 알린다
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.globalAlpha = 0.7; oval(X, Y, 0.95 * s, 0.24 * s); ctx.stroke(); ctx.globalAlpha = 1;
+    draw(ctx, name, i, X, Y, k, { flip, sx: hit ? 1.08 : 1, sy: hit ? 0.9 : 1 });
+    // 머리 위의 세모로 닭들 사이에서 수탉을 찾게 한다
+    { const f = frame(name, i), top = Y - (f ? f[6] * k : 4 * s) - 16 - Math.abs(Math.sin(clock * 3.2)) * 5, w = Math.max(9, s * 0.24);
+      ctx.beginPath(); ctx.moveTo(X, top + w * 0.9); ctx.lineTo(X - w, top - w * 0.5); ctx.lineTo(X + w, top - w * 0.5); ctx.closePath();
+      ctx.fillStyle = GOLD; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(); }
+    if (r.hp < r.max - 0.5 && !b.over) {
+      const f = frame(name, i), top = Y - (f ? f[6] * k : 4 * s) - 44, w = 1.6 * s;
+      ctx.fillStyle = INK; ctx.globalAlpha = 0.75; ctx.fillRect(X - w / 2 - 2, top - 2, w + 4, 10); ctx.globalAlpha = 1;
+      ctx.fillStyle = r.hp < r.max * 0.4 ? RED : '#9cc46a'; ctx.fillRect(X - w / 2, top, w * Math.max(0, r.hp / r.max), 6);
+    }
+  }
+
+  /** @param {Fx} f @param {number} dt */
+  function drawFx(f, dt) {
+    f.t += dt; if (f.t < 0) return;
+    const p = Math.min(1, f.t / f.life), X = sx(f.x), Y = gy - f.y * s;
+    switch (f.type) {
+      case 'blob':
+        f.x += (f.vx ?? 0) * dt; f.vy = (f.vy ?? 0) - 7 * dt; f.y = Math.max(0, f.y + f.vy * dt);
+        ctx.fillStyle = f.color ?? CREAM; ctx.globalAlpha = 1 - p; oval(X, Y, (f.size ?? 0.2) * (1 - p * 0.5) * s, (f.size ?? 0.2) * (1 - p * 0.5) * s); ctx.fill(); ctx.globalAlpha = 1; break;
+      case 'star': {
+        const r = (0.18 + 0.42 * p) * s * (f.size ?? 1);
+        ctx.fillStyle = '#fff6c9'; ctx.globalAlpha = 1 - p * p; ctx.beginPath();
+        for (let n = 0; n < 8; n++) { const a = (n * Math.PI) / 4 + f.x, rr = n % 2 ? r * 0.38 : r; ctx.lineTo(X + Math.cos(a) * rr, Y + Math.sin(a) * rr); }
+        ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; break;
+      }
+      case 'num': {
+        const size = Math.round(Math.max(15, s * 0.62)), y = Y - p * 0.9 * s;
+        ctx.font = `${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = p > 0.7 ? (1 - p) / 0.3 : 1;
+        ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText(f.text ?? '', X + size * 0.4, y); ctx.fillStyle = CREAM; ctx.fillText(f.text ?? '', X + size * 0.4, y);
+        if (f.kind) draw(ctx, f.kind + '.it', 0, X - size * 0.75, y + size * 0.45, (size / px()) * 0.55);
+        ctx.globalAlpha = 1; break;
+      }
+      case 'ring': {
+        // 울음이 땅을 따라 퍼져 나간다
+        const e = 1 - (1 - p) * (1 - p), rx = (f.r ?? 6) * s * e;
+        ctx.strokeStyle = GOLD; ctx.globalAlpha = (1 - p) * 0.9; ctx.lineWidth = 5; oval(X, gy + rowY(ROOSTER_ROW), rx, rx * 0.14); ctx.stroke();
+        ctx.lineWidth = 3; oval(X, gy + rowY(ROOSTER_ROW), rx * 0.66, rx * 0.66 * 0.14); ctx.stroke(); ctx.globalAlpha = 1; break;
+      }
+      case 'wave': {
+        const rx = (f.r ?? 2) * s * (0.3 + 0.7 * p);
+        ctx.strokeStyle = f.soft ? CREAM : '#fff6c9'; ctx.globalAlpha = (1 - p) * (f.soft ? 0.6 : 0.95); ctx.lineWidth = f.soft ? 3 : 6; oval(X, gy + 0.2 * s, rx, rx * 0.16); ctx.stroke(); ctx.globalAlpha = 1; break;
+      }
+      case 'swoosh': {
+        const rx = (f.r ?? 2) * s, a0 = -Math.PI * 0.1 + p * Math.PI * 1.2;
+        ctx.strokeStyle = '#fff6c9'; ctx.globalAlpha = (1 - p) * 0.9; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.ellipse(X, gy - 0.9 * s, rx, rx * 0.3, 0, a0, a0 + Math.PI * 0.8); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'butt'; break;
+      }
+      case 'shell': draw(ctx, `egg.${f.kind}.shell`, 0, X, gy + 0.15 * s, k * 1.3, { alpha: p > 0.6 ? (1 - p) / 0.4 : 1 }); break;
+      case 'bone':
+        f.x += (f.vx ?? 0) * dt; f.vy = (f.vy ?? 0) - 16 * dt; f.y = Math.max(0.2, f.y + f.vy * dt);
+        draw(ctx, 'bone.it', 0, sx(f.x), gy - f.y * s, k * 0.8, { rot: f.t * 9 + 0.0001, lift: 30, alpha: p > 0.8 ? (1 - p) / 0.2 : 1 }); break;
+    }
+  }
+
+  /** 화면 밖에 있는 알을 가장자리에 알린다 @param {Battle} b */
+  function edges(b) {
+    let l = 0, r = 0, hotL = false, hotR = false;
+    for (const e of b.eggs) { const X = sx(e.x); if (X < -10) { l++; hotL ||= !!e.by; } else if (X > W + 10) { r++; hotR ||= !!e.by; } }
+    const y = gy - 1.3 * s;
+    /** @param {number} x @param {number} n @param {boolean} hot @param {number} dir */
+    const pill = (x, n, hot, dir) => {
+      ctx.fillStyle = hot ? RED : INK; ctx.globalAlpha = hot ? 0.75 + 0.2 * Math.sin(clock * 10) : 0.72;
+      ctx.beginPath(); ctx.roundRect(x - 30, y - 17, 60, 34, 17); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + dir * 30, y - 8); ctx.lineTo(x + dir * 40, y); ctx.lineTo(x + dir * 30, y + 8); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      draw(ctx, 'egg.chick.whole', 0, x - 11, y + 11, 22 / 34);
+      ctx.font = `17px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = CREAM; ctx.fillText(String(n), x + 12, y + 1);
+    };
+    if (l) pill(46, l, hotL, -1);
+    if (r) pill(W - 46, r, hotR, 1);
+  }
+
+  /** @param {Battle} b @param {number} rx */
+  function drawMini(b, rx) {
+    const w = mini.width, h = mini.height; if (w < 8) return;
+    const pad = 9 * dpr, sc = (w - pad * 2) / b.stage.length, mx = (/** @type {number} */ x) => pad + x * sc, base = h - 5 * dpr;
+    mctx.clearRect(0, 0, w, h);
+    mctx.fillStyle = 'rgba(43,29,20,0.78)'; mctx.beginPath(); mctx.roundRect(0, 0, w, h, h / 2); mctx.fill();
+    mctx.fillStyle = 'rgba(251,243,220,0.22)'; mctx.fillRect(pad, base, w - pad * 2, 1.5 * dpr);
+    for (const p of b.patches) { const ph = (2 + 5 * (p.left / p.cap)) * dpr; mctx.fillStyle = p.left > 0 ? '#e8998c' : 'rgba(232,153,140,0.3)'; mctx.fillRect(mx(p.x - PATCH_R), base - ph, PATCH_R * 2 * sc, ph); }
+    // 지금 화면에 보이는 곳
+    const half = W / (2 * s); mctx.strokeStyle = 'rgba(251,243,220,0.55)'; mctx.lineWidth = dpr; mctx.strokeRect(mx(Math.max(0, camX - half)), 2 * dpr, Math.min(w - pad * 2, half * 2 * sc), h - 4 * dpr);
+    mctx.fillStyle = '#9cc46a'; mctx.fillRect(mx(b.coop.x) - 4 * dpr, base - 9 * dpr, 8 * dpr, 9 * dpr);
+    mctx.fillStyle = '#b0623f'; mctx.beginPath(); mctx.arc(mx(b.den.x), base, 7 * dpr, Math.PI, 0); mctx.fill();
+    for (const u of b.units) { mctx.fillStyle = u.side === 'us' ? '#fbf3dc' : '#ff7a5c'; mctx.beginPath(); mctx.arc(mx(u.x), base - (u.side === 'us' ? 3 : 4) * dpr, 2 * dpr, 0, 7); mctx.fill(); }
+    for (const e of b.eggs) { if (e.by && Math.sin(clock * 12) < 0) continue; mctx.fillStyle = '#ffffff'; mctx.strokeStyle = e.by ? RED : INK; mctx.lineWidth = dpr; mctx.beginPath(); mctx.ellipse(mx(e.x), base - 8 * dpr, 2.4 * dpr, 3.2 * dpr, 0, 0, 7); mctx.fill(); mctx.stroke(); }
+    if (b.rooster.state !== 'down' || b.stage.eggs) { const x = mx(rx), y = base - 11 * dpr; mctx.fillStyle = GOLD; mctx.strokeStyle = INK; mctx.lineWidth = dpr; mctx.beginPath(); mctx.moveTo(x, y + 6 * dpr); mctx.lineTo(x - 4.5 * dpr, y - 2 * dpr); mctx.lineTo(x + 4.5 * dpr, y - 2 * dpr); mctx.closePath(); mctx.fill(); mctx.stroke(); }
+  }
+
+  /**
+   * 한 장을 그린다.
+   * @param {Battle} b @param {number} a 규칙이 마지막으로 돈 뒤 흐른 정도(0에서 1) @param {number} dt 지난 그림 뒤 흐른 시간
+   */
+  function render(b, a, dt) {
+    if (!W || !H) { resize(); if (!W || !H) return; }
+    clock += dt; if (endT >= 0) endT += dt;
+    const r = b.rooster, rx = roosterX(b, a), half = W / (2 * s);
+    const wantLead = r.face * Math.min(2.4, half * 0.2);
+    lead += (wantLead - lead) * (1 - Math.exp(-dt * 2.2));
+    const goal = focus ?? rx + lead, lo = -4 + half, hi = b.stage.length + 4 - half;
+    const clamped = lo < hi ? Math.min(hi, Math.max(lo, goal)) : b.stage.length / 2;
+    camX = focus !== null || Math.abs(clamped - camX) > half * 3 ? clamped : camX + (clamped - camX) * (1 - Math.exp(-dt * 6));
+    shake = Math.max(0, shake - dt);
+    const jolt = shake > 0 ? Math.sin(clock * 90) * shake * 10 : 0;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, jolt * dpr);
+    ctx.imageSmoothingQuality = 'high';
+    drawBg(ctx, b.stage.scene, camX, s, gy, W, H);
+
+    // 땅에 놓인 것: 지렁이 밭, 울음이 닿는 테두리, 가라고 누른 자리
+    for (const p of b.patches) {
+      const X = sx(p.x); if (X < -200 || X > W + 200) continue;
+      const part = p.left <= 0 ? 'none' : p.left / p.cap > 0.45 ? 'full' : 'low';
+      draw(ctx, `patch.${p.kind}.${part}`, part === 'full' ? clock * 3 : 0, X, gy + 0.05 * s, k);
+      const on = r.state === 'dig' && Math.abs(r.x - p.x) <= PATCH_R;
+      if (on && clock - lastDirt > 0.14) { lastDirt = clock; puff(r.x + r.face * 0.7, 0.1, 1, '#5d3f2a', 0.14); }
+      if (p.left > 0 && !on) draw(ctx, 'worm.it', 0, X, gy - (2.0 + 0.12 * Math.sin(clock * 4 + p.x)) * s, k * 0.62, { alpha: 0.92 });
+    }
+    const up = r.state !== 'down' && r.state !== 'flee';
+    let near = 0; for (const e of b.eggs) if (Math.abs(e.x - r.x) <= b.mods.crowR) near++;
+    const ready = b.stage.eggs && up && r.crowCd <= 0 && r.state !== 'crow';
+    if (b.stage.eggs && up && !b.over) {
+      const R = b.mods.crowR * s, X = sx(rx), Y = gy + rowY(ROOSTER_ROW);
+      ctx.setLineDash([10, 9]); ctx.lineDashOffset = -clock * 14; ctx.lineWidth = ready && near ? 3.5 : 2;
+      ctx.strokeStyle = ready ? GOLD : CREAM; ctx.globalAlpha = ready ? (near ? 0.6 + 0.3 * Math.sin(clock * 7) : 0.4) : 0.2;
+      oval(X, Y, R, R * 0.14); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    if (target !== null && !b.over) { ctx.strokeStyle = CREAM; ctx.globalAlpha = 0.75; ctx.lineWidth = 2.5; oval(sx(target), gy + rowY(ROOSTER_ROW), 0.5 * s, 0.13 * s); ctx.stroke(); ctx.globalAlpha = 1; }
+
+    // 닭장과 굴. 맞으면 흔들리고, 무너지면 땅으로 꺼진다
+    const sinkC = b.over === 'lose' ? Math.min(1, endT / 1.2) : 0, sinkD = b.over === 'win' ? Math.min(1, endT / 1.2) : 0;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, gy + 0.55 * s); ctx.clip();
+    const cs = clock - coopHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - coopHit) / 0.2) : 0;
+    draw(ctx, 'coop.it', 0, sx(b.coop.x) + cs + Math.sin(clock * 60) * sinkC * 4, gy + 0.1 * s + sinkC * 6 * s, k);
+    const ds = clock - denHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - denHit) / 0.2) : 0;
+    draw(ctx, b.stage.scene === 'yard' ? 'den.it' : 'denIn.it', 0, sx(b.den.x) + ds + Math.sin(clock * 60) * sinkD * 4, gy + 0.1 * s + sinkD * 5 * s, k);
+    ctx.restore();
+    if (sinkD > 0 && sinkD < 1 && rnd() < 0.5) puff(b.den.x + (rnd() - 0.5) * 4, 0.2, 1, '#6b4a32', 0.3);
+    if (sinkC > 0 && sinkC < 1 && rnd() < 0.5) puff(b.coop.x + (rnd() - 0.5) * 4, 0.2, 1, '#c8b08a', 0.3);
+
+    // 알과 닭과 천적. 뒤쪽 줄부터 그린다
+    /** @type {{ y: number, fn: () => void }[]} */
+    const order = [];
+    for (const e of b.eggs) order.push({ y: e.by ? 9 : -9, fn: () => drawEgg(b, e, a, rx, ready) });
+    for (const u of b.units) order.push({ y: u.row, fn: () => drawUnit(b, u, a) });
+    order.push({ y: ROOSTER_ROW, fn: () => drawRooster(b, rx) });
+    order.sort((p, q) => p.y - q.y);
+    for (const o of order) o.fn();
+
+    for (const f of fx) drawFx(f, dt);
+    fx = fx.filter((f) => f.t < f.life);
+    if (!b.over) edges(b);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawMini(b, rx);
+  }
+
+  return {
+    resize, render, onEvent, snap,
+    /** 수탉이 산 것에 따라 몸이 달라진다 @param {number} m */
+    setMask(m) { mask = m; },
+    /** @param {number|null} x */
+    setFocus(x) { focus = x; },
+    /** @param {number|null} x */
+    setTarget(x) { target = x; },
+    /** 화면의 가로 자리를 세상의 자리로 바꾼다 @param {number} clientX */
+    worldX(clientX) { const rect = canvas.getBoundingClientRect(); return camX + (clientX - rect.left - W / 2) / s; },
+    /** 처음 그릴 때 화면을 수탉이 있는 곳에 바로 둔다 @param {Battle} b */
+    jump(b) { prevRooster = b.rooster.x; camX = b.rooster.x; },
+  };
+}

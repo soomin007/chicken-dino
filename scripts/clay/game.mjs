@@ -84,7 +84,7 @@ for (const g of groups) {
   console.log(g.name, w, h, n, '장', ((Date.now() - t0) / 1000).toFixed(0), '초');
 }
 // 배경: 판의 가운데가 x=0 이고, 판의 양 끝 밖으로 4씩 더 굽는다. 바닥줄은 아래에서 3.2 위에 있다
-const BG = { yard: [44, () => field(4), '7c9850', 'd3edf4', 1.55], mouth: [54, () => burrow(1, 54), '80583a', 'd3edf4', 1.5], burrow: [62, () => burrow(2, 62), '7a5236', '1c120c', 1.5] };
+const BG = { yard: [44, () => field(4), '7c9850', 'd3edf4', 1.55], mouth: [54, () => burrow(1, 54), '6a5545', 'd3edf4', 1.4], burrow: [62, () => burrow(2, 62), '655142', '1c120c', 1.4] };
 for (const [name, [len, make, ground, wall, exposure]] of Object.entries(BG)) {
   if (!want('bg', 'bg.' + name)) continue;
   const w = (len + 8) * PX, h = 16 * PX, floor = 3.2;

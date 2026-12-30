@@ -425,7 +425,7 @@ vec2 thing(vec3 p){
   float back = p.z + 2.7 + n * 0.8 + op * 15.0;
   float top = max(roofY(p.x) - p.y + n * 0.5, p.z - 1.2);
   vec2 res = vec2(smin(back, top, 1.1) * 0.7, 1.0);
-  if (uVar < 1.5){ res = un(res, vec2(hill(p, -5.2, 2.2, 0.55, 0.32, 0.6), 7.0)); res = un(res, vec2(hill(p, -8.0, 4.2, 0.85, 0.22, 2.4), 8.0)); }
+  if (uVar < 1.5){ res = un(res, vec2(hill(p, -5.2, 2.2, 0.55, 0.32, 0.6), 7.0)); res = un(res, vec2(hill(p, -8.0, 4.2, 0.85, 0.22, 2.4), 6.0)); }
   // 벽에 박힌 돌
   { float id = floor(p.x / 2.6); float h1 = hash3(vec3(id, 3.0, 1.0)), h2 = hash3(vec3(id, 5.0, 2.0)); if (h1 > 0.3){ vec3 o = vec3((id + 0.5) * 2.6 + (h2 - 0.5) * 1.0, 0.9 + h1 * 4.2, -2.55 + (h2 - 0.5) * 0.3 - op * 15.0); float r = 0.30 + 0.34 * h2; res = un(res, vec2(ell(p - o, vec3(r * 1.3, r * 0.85, r)) * 0.8, 2.0)); } }
   // 바닥에 구르는 돌

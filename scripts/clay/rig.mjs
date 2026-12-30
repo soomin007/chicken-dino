@@ -128,7 +128,7 @@ export function coop() { return { kind: 4, size: 1, left: -1.95, right: 3.05, to
 export function den() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('7a5236', '9a948a', '9a948a', '6f8f45', '7c9a4a', '6f8f45', '6f8f45', '6f8f45') } }; }
 export function field(wide = 1) { return { kind: 6, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('7fa35a', 'b3aa9c', 'e9dcc0', '86a94c', '93b166', '9fbf8c', 'a9c8b4', 'fbf6ea'), uWide: wide } }; }
 /** 굴속 배경. variant 1 굴 입구(왼쪽이 바깥으로 열림), 2 굴속. len 은 판의 길이 */
-export function burrow(variant, len) { return { kind: 7, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('8a5f3e', '9a9388', '5d3f2a', '6f8f45', '86a94c', '5a3c28', 'e59a8e', '7c9850'), uVar: variant, uLen: len } }; }
+export function burrow(variant, len) { return { kind: 7, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('6b5647', 'aaa398', '4a382c', '6f8f45', '86a94c', '443428', 'e59a8e', '7c9850'), uVar: variant, uLen: len } }; }
 /** 지렁이 밭. worms 마릿수, thick 굵기, wig 꿈틀거림 */
 export function patch({ worms = 3, thick = 0.07, wig = 0 } = {}) { return { kind: 8, size: 1, left: -1.8, right: 1.8, top: 1.4, u: { uP: pal('4f3423', '6a4630', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'e8998c', 'efe3c6'), uWorm: [worms, thick, wig] } }; }
 /** 뼈(0)와 지렁이(1) */

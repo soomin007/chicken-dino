@@ -1,0 +1,311 @@
+// @ts-check
+// 싸움 화면. 규칙을 돌리고, 조작을 받고, 위쪽의 막대와 아래쪽의 단추를 그 상태에 맞춘다.
+import { el, button, put, words, icon, TOUCH } from './dom.js';
+import { createView } from './battleview.js';
+import { createBattle, step, canSend } from './sim/battle.js';
+import { TICK, BREEDS, MOST_BIRDS, STAGES, bonesFor } from './sim/data.js';
+import { save, store } from './save.js';
+import { ensure, ensureBg, thumb } from './assets.js';
+import { roosterMask } from './looks.js';
+import * as sound from './sound.js';
+
+/**
+ * @typedef {import('./sim/battle.js').Battle} Battle
+ * @typedef {import('./sim/data.js').Breed} Breed
+ * @typedef {{ id: string, text: string, when: (b: Battle) => boolean, done?: (b: Battle) => boolean, ttl?: number }} Hint
+ */
+
+/** 처음 겪는 일을 그 자리에서 알려 주는 문구. [대괄호]로 싼 묶음은 줄이 바뀔 때 끊기지 않는다 */
+const flags = { grab: false, down: false, peck: false };
+/** @type {Record<string, Hint[]>} */
+const HINTS = {
+  yard: [
+    { id: 'y-move', text: TOUCH ? '[가고 싶은 곳을 누르면] 수탉이 그리로 갑니다. [지렁이 밭 위에] 세워 두면 저절로 헤집어 [모이를 캡니다.]' : '[방향키로 수탉을 움직여] [지렁이 밭 위에] 세워 보세요. 서 있으면 저절로 헤집어 [모이를 캡니다.]', when: (b) => b.t > 0.3, done: (b) => b.dug > 0 },
+    { id: 'y-send', text: TOUCH ? '모이가 모이면 [병아리를 보내세요.] 닭들은 스스로 걸어가 [족제비와 싸웁니다.]' : '모이가 모이면 [병아리를 보내세요.] [숫자 1과 2를 눌러도] 됩니다. 닭들은 스스로 걸어가 [족제비와 싸웁니다.]', when: (b) => b.dug > 0 || b.t > 12, done: (b) => b.sent >= 2 },
+    { id: 'y-goal', text: '[오른쪽 끝의 족제비 굴을] 무너뜨리면 이깁니다. 수탉은 싸우지 못하니 족제비가 오면 [뒤로 물러나세요.]', when: (b) => b.sent >= 2, ttl: 8 },
+    { id: 'y-peck', text: '수탉이 물렸습니다. 뒤로 물러나 있으면 [기운을 되찾습니다.]', when: () => flags.peck, ttl: 6 },
+    { id: 'y-full', text: '모이통이 가득 찼습니다. 닭을 보내야 [다시 캘 수 있습니다.]', when: (b) => b.feed >= b.mods.cap - 1, ttl: 6 },
+  ],
+  mouth: [
+    { id: 'm-egg', text: '여기서부터는 쓰러진 닭이 [알로 남습니다.] [알 가까이에서 울면] 알이 깨어납니다.', when: (b) => b.t > 0.3, done: (b) => b.eggs.length > 0, ttl: 9 },
+    { id: 'm-crow', text: TOUCH ? '알이 생겼습니다. [둥근 테두리 안에] 알이 들어오게 다가가 [울기 단추를 누르세요.] 깨어난 닭은 [꼬리를 달고 나옵니다.]' : '알이 생겼습니다. [둥근 테두리 안에] 알이 들어오게 다가가 [스페이스바를 누르세요.] 깨어난 닭은 [꼬리를 달고 나옵니다.]', when: (b) => b.eggs.length > 0, done: (b) => b.woken > 0 },
+    { id: 'm-steal', text: '족제비가 알을 굴려 갑니다. [굴에 들어가기 전에] 따라가서 울면 [알을 되찾습니다.]', when: () => flags.grab, ttl: 8 },
+    { id: 'm-rest', text: '한 번 울면 [숨을 고를 시간이] 필요합니다. 알이 여러 개 모였을 때 울면 [한꺼번에 깨어납니다.]', when: (b) => b.woken > 0, ttl: 8 },
+    { id: 'm-down', text: '수탉이 쓰러지면 알이 되어 [닭장 앞으로 굴러갑니다.] 그동안은 [울 수 없습니다.]', when: () => flags.down, ttl: 7 },
+  ],
+  worms: [
+    { id: 'w-fat', text: '굴에 가까운 밭일수록 [지렁이가 굵습니다.] 앞줄이 밀리면 그 밭을 [족제비에게 내주게 됩니다.]', when: (b) => b.t > 0.3, ttl: 9 },
+  ],
+};
+
+/** @param {number} sec */
+function clockText(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m ? `${m}분 ${s}초` : `${s}초`; }
+
+/**
+ * 싸움을 연다.
+ * @param {HTMLElement} root @param {number} index 판 번호
+ * @param {(next: 'map'|'again'|'shop') => void} onDone 싸움이 끝나 화면을 떠날 때
+ */
+export async function openBattle(root, index, onDone) {
+  const stage = /** @type {import('./sim/data.js').Stage} */ (STAGES[index]);
+  const mask = roosterMask(save.owned);
+  await Promise.all([ensure(`rooster.${mask}.`), ensureBg(stage.scene)]);
+  save.runs++; store();
+  const b = createBattle(stage, save.owned, save.runs * 7919 + index * 31 + 1);
+  // 확인용: 주소에 ?bot=full 을 붙이면 프로그램이 대신 싸우고, ?speed=4 를 붙이면 빨리 감는다
+  const query = new URLSearchParams(location.search), speed = Math.max(1, Number(query.get('speed')) || 1);
+  /** @type {((s: Battle) => import('./sim/battle.js').Input)|null} */ let bot = null;
+  if (query.get('bot')) { const m = await import('./sim/bot.js'); bot = m.makeBot(m.POLICIES[/** @type {keyof typeof m.POLICIES} */ (query.get('bot'))] ?? m.POLICIES.full); }
+  flags.grab = flags.down = flags.peck = false;
+
+  // 화면을 짠다
+  const world = /** @type {HTMLCanvasElement} */ (el('canvas', 'world'));
+  const mini = /** @type {HTMLCanvasElement} */ (el('canvas', 'mini'));
+  mini.setAttribute('role', 'img'); mini.setAttribute('aria-label', '판 전체를 줄여 보여 주는 작은 지도');
+  /** @param {string} cls @param {string} name */
+  const bar = (cls, name) => { const fill = el('i'); return { box: put(el('div', 'bar ' + cls), el('span', 'bar-name', name), put(el('div', 'bar-track'), fill)), fill }; };
+  const ours = bar('ours', '닭장'), theirs = bar('theirs', '족제비 굴');
+  const pauseBtn = button('icon-btn', '', () => pause());
+  pauseBtn.append(icon('pause')); pauseBtn.setAttribute('aria-label', '잠깐 멈추기');
+  const lostN = el('b', '', '0');
+  const lost = put(el('p', 'lost'), '빼앗긴 알 ', lostN); lost.hidden = !stage.eggs;
+  const hud = put(el('header', 'hud'), ours.box, mini, theirs.box, pauseBtn, lost);
+  const hint = el('p', 'hint'); hint.setAttribute('role', 'status'); hint.hidden = true;
+  const card = put(el('div', 'card'), el('h2', '', stage.name), el('p', '', '족제비 굴을 무너뜨리면 이깁니다'));
+  const stageBox = put(el('div', 'stage'), world, hud, hint, card);
+
+  /** @param {string} cls @param {'left'|'right'} dir @param {string} label */
+  const mover = (cls, dir, label) => { const m = /** @type {HTMLButtonElement} */ (el('button', 'mv ' + cls)); m.type = 'button'; m.append(icon(dir)); m.setAttribute('aria-label', label); return m; };
+  const mvL = mover('mv-l', 'left', '왼쪽으로 가기'), mvR = mover('mv-r', 'right', '오른쪽으로 가기');
+  const feedN = el('b', '', '0'), feedCap = el('span', '', '');
+  const flock = el('span', 'flock', '');
+  const feed = put(el('div', 'feed'), thumb('worm.it', 0, 26), put(el('span', 'feed-n'), feedN, feedCap), flock);
+  /** @type {{ breed: Breed, btn: HTMLButtonElement, wait: HTMLElement }[]} */
+  const birds = b.mods.breeds.map((breed, n) => {
+    const btn = button('bird', '', () => { sendQ = breed; });
+    const wait = el('i', 'bird-wait');
+    put(btn, thumb(`${breed}.${b.mods.form[breed]}.idle`, 0, 48), el('span', 'bird-name', BREEDS[breed].name),
+      put(el('span', 'bird-cost'), thumb('worm.it', 0, 15), String(BREEDS[breed].cost)), wait, TOUCH ? null : el('span', 'key', String(n + 1)));
+    btn.setAttribute('aria-label', `${BREEDS[breed].name} 보내기, 모이 ${BREEDS[breed].cost}`);
+    return { breed, btn, wait };
+  });
+  const crowWait = el('i', 'crow-wait'), crowN = el('b', 'crow-n', '');
+  const crowBtn = button('crow', '', () => { crowBuf = 0.35; });
+  put(crowBtn, crowWait, el('span', 'crow-name', '울기'), crowN, TOUCH ? null : el('span', 'key', '스페이스'));
+  crowBtn.hidden = !stage.eggs;
+  const pad = put(el('div', 'pad'), put(el('div', 'move'), mvL, mvR), put(el('div', 'send'), feed, ...birds.map((x) => x.btn)), crowBtn);
+  const sheet = el('div', 'sheet'); sheet.hidden = true;
+  const screen = put(el('section', 'battle'), stageBox, pad, sheet);
+  root.replaceChildren(screen);
+
+  const view = createView(world, mini);
+  view.setMask(mask); view.resize(); view.jump(b);
+
+  // 조작
+  /** @type {'intro'|'play'|'paused'|'over'|'closed'} */
+  let mode = 'intro';
+  let last = performance.now(), acc = 0, introT = 0, raf = 0, crowBuf = 0, padMove = 0;
+  /** @type {Breed|null} */ let sendQ = null;
+  /** @type {number|null} */ let target = null;
+  const keys = { left: false, right: false };
+  /** @type {number[]} */ const timers = [];
+
+  /** @param {KeyboardEvent} e @param {boolean} down */
+  const onKey = (e, down) => {
+    if (mode === 'closed') return;
+    const c = e.code;
+    if (c === 'ArrowLeft' || c === 'KeyA') keys.left = down;
+    else if (c === 'ArrowRight' || c === 'KeyD') keys.right = down;
+    else if (c === 'Space') { if (down && !e.repeat) { if (mode === 'intro') introT = 99; else crowBuf = 0.35; } }
+    else if (down && !e.repeat && (c === 'Digit1' || c === 'Digit2' || c === 'Digit3')) { const x = birds[Number(c.slice(5)) - 1]; if (x) sendQ = x.breed; }
+    else if (down && !e.repeat && (c === 'Escape' || c === 'KeyP')) { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
+    else return;
+    e.preventDefault();
+  };
+  const keyDown = (/** @type {KeyboardEvent} */ e) => onKey(e, true), keyUp = (/** @type {KeyboardEvent} */ e) => onKey(e, false);
+  window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp);
+  for (const [m, dir] of /** @type {[HTMLButtonElement, number][]} */ ([[mvL, -1], [mvR, 1]])) {
+    m.addEventListener('pointerdown', (e) => { m.setPointerCapture(e.pointerId); padMove = dir; m.classList.add('held'); e.preventDefault(); });
+    const up = () => { if (padMove === dir) padMove = 0; m.classList.remove('held'); };
+    m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); m.addEventListener('lostpointercapture', up);
+  }
+  // 세상의 어느 곳을 누르면 수탉이 그리로 간다
+  let held = false;
+  /** @param {PointerEvent} e */
+  const aim = (e) => { target = Math.min(b.den.x - 2.5, Math.max(b.coop.x + 2, view.worldX(e.clientX))); view.setTarget(target); };
+  world.addEventListener('pointerdown', (e) => { if (mode === 'intro') { introT = 99; return; } if (mode !== 'play') return; held = true; world.setPointerCapture(e.pointerId); aim(e); });
+  world.addEventListener('pointermove', (e) => { if (held && mode === 'play') aim(e); });
+  const release = () => { held = false; };
+  world.addEventListener('pointerup', release); world.addEventListener('pointercancel', release);
+  const onResize = () => view.resize();
+  window.addEventListener('resize', onResize);
+  const onHide = () => { if (document.hidden) { sound.awake(false); if (mode === 'play') pause(); } else sound.awake(true); };
+  document.addEventListener('visibilitychange', onHide);
+
+  /** @returns {import('./sim/battle.js').Input} */
+  function readInput() {
+    let move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) || padMove;
+    if (move !== 0) { target = null; view.setTarget(null); }
+    else if (target !== null) {
+      const d = target - b.rooster.x;
+      if (Math.abs(d) < b.mods.speed * TICK + 0.05) { target = null; view.setTarget(null); } else move = d > 0 ? 1 : -1;
+    }
+    const crow = crowBuf > 0 && b.rooster.crowCd <= 0;
+    crowBuf = crow ? 0 : Math.max(0, crowBuf - TICK);
+    const send = sendQ; sendQ = null;
+    if (send && !canSend(b, send)) { const x = birds.find((y) => y.breed === send); if (x) { x.btn.classList.remove('nope'); void x.btn.offsetWidth; x.btn.classList.add('nope'); } }
+    return { move, crow, send };
+  }
+
+  /** 규칙에서 일어난 일에 소리를 붙이고, 안내를 띄울 거리를 적어 둔다 @param {import('./sim/battle.js').Happening} ev */
+  function handle(ev) {
+    view.onEvent(ev, b);
+    switch (ev.type) {
+      case 'send': sound.play('send'); break;
+      case 'hit': sound.play(ev.kind === 'weasel' ? 'peck' : 'bite'); break;
+      case 'fall': sound.play('fall'); break;
+      case 'egg': sound.play(ev.n ? 'lay' : 'egg'); break;
+      case 'hatch': sound.play('hatch'); break;
+      case 'crow': sound.play('crow'); break;
+      case 'worm': sound.play('worm'); break;
+      case 'grab': flags.grab = true; sound.play('grab'); break;
+      case 'stolen': sound.play('stolen'); lost.classList.remove('bump'); void lost.offsetWidth; lost.classList.add('bump'); break;
+      case 'coop': sound.play('coop'); ours.box.classList.remove('bump'); void ours.box.offsetWidth; ours.box.classList.add('bump'); break;
+      case 'den': sound.play('den'); break;
+      case 'stomp': sound.play('stomp'); break;
+      case 'spin': sound.play('spin'); break;
+      case 'peck': flags.peck = true; sound.play('ouch'); break;
+      case 'down': flags.down = true; sound.play('down'); break;
+    }
+  }
+
+  // 안내 문구
+  const hints = HINTS[stage.id] ?? [];
+  /** @type {{ h: Hint, age: number }|null} */ let cur = null;
+  let hintGap = 0.4;
+  /** @param {number} dt */
+  function tickHints(dt) {
+    if (cur) {
+      cur.age += dt;
+      if ((cur.h.done?.(b) && cur.age > 2.5) || cur.age > (cur.h.ttl ?? 40)) { save.seen[cur.h.id] = true; store(); hint.hidden = true; cur = null; hintGap = 0.7; }
+      return;
+    }
+    hintGap -= dt; if (hintGap > 0) return;
+    const h = hints.find((x) => !save.seen[x.id] && x.when(b));
+    if (h) { cur = { h, age: 0 }; hint.replaceChildren(...words('span', '', h.text).childNodes); hint.hidden = false; }
+  }
+
+  // 위아래 막대와 단추를 지금 상태에 맞춘다. 바뀐 것만 고쳐 쓴다
+  /** @type {Record<string, string>} */ const shown = {};
+  /** @param {string} key @param {string} v @param {(v: string) => void} set */
+  const sync = (key, v, set) => { if (shown[key] !== v) { shown[key] = v; set(v); } };
+  function syncHud() {
+    sync('coop', Math.max(0, b.coop.hp / b.coop.max).toFixed(3), (v) => { ours.fill.style.transform = `scaleX(${v})`; });
+    sync('den', Math.max(0, b.den.hp / b.den.max).toFixed(3), (v) => { theirs.fill.style.transform = `scaleX(${v})`; });
+    sync('feed', String(Math.floor(b.feed)), (v) => { feedN.textContent = v; });
+    sync('cap', String(b.mods.cap), (v) => { feedCap.textContent = ' / ' + v; });
+    sync('full', b.feed >= b.mods.cap - 0.5 ? '1' : '', (v) => feed.classList.toggle('full', !!v));
+    let n = 0; for (const u of b.units) if (u.side === 'us' && u.state !== 'flee') n++;
+    sync('flock', n >= MOST_BIRDS - 3 ? `닭 ${n} / ${MOST_BIRDS}` : '', (v) => { flock.textContent = v; });
+    sync('lost', String(b.lost), (v) => { lostN.textContent = v; });
+    for (const x of birds) {
+      const st = BREEDS[x.breed];
+      sync('w' + x.breed, (b.waits[x.breed] / st.wait).toFixed(2), (v) => { x.wait.style.transform = `scaleY(${v})`; });
+      sync('p' + x.breed, b.feed < st.cost ? '1' : '', (v) => x.btn.classList.toggle('poor', !!v));
+      sync('o' + x.breed, canSend(b, x.breed) ? '1' : '', (v) => x.btn.classList.toggle('ready', !!v));
+    }
+    if (stage.eggs) {
+      const r = b.rooster, up = r.state !== 'down' && r.state !== 'flee';
+      let near = 0; if (up) for (const e of b.eggs) if (Math.abs(e.x - r.x) <= b.mods.crowR) near++;
+      sync('cw', (r.crowCd / b.mods.crowRest).toFixed(2), (v) => { crowWait.style.transform = `scaleY(${v})`; });
+      sync('cn', near ? String(near) : '', (v) => { crowN.textContent = v ? `알 ${v}` : ''; });
+      sync('ch', up && r.crowCd <= 0 ? (near ? 'hot' : 'ready') : '', (v) => { crowBtn.classList.toggle('ready', !!v); crowBtn.classList.toggle('hot', v === 'hot'); });
+    }
+  }
+
+  /** @param {number} now */
+  function tick(now) {
+    if (mode === 'closed') return;
+    raf = requestAnimationFrame(tick);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (mode === 'intro') {
+      // 굴에서 닭장까지 한 번 훑어 보여 준다
+      introT += dt;
+      const p = Math.min(1, Math.max(0, (introT - 0.7) / 1.6)), e = p * p * (3 - 2 * p);
+      view.setFocus(b.den.x - 3 + (b.rooster.x + 2 - (b.den.x - 3)) * e);
+      if (introT >= 2.5) { mode = 'play'; view.setFocus(null); card.classList.add('gone'); }
+    } else if (mode === 'play') {
+      acc += dt * speed;
+      while (acc >= TICK) {
+        view.snap(b);
+        step(b, bot ? bot(b) : readInput());
+        for (const ev of b.events) handle(ev);
+        b.events.length = 0;
+        acc -= TICK;
+        if (b.over) { finish(); break; }
+      }
+      tickHints(dt);
+    }
+    view.render(b, mode === 'play' ? acc / TICK : 1, mode === 'paused' ? 0 : dt);
+    syncHud();
+  }
+
+  function close() {
+    mode = 'closed'; cancelAnimationFrame(raf); for (const t of timers) clearTimeout(t);
+    window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp);
+    window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onHide);
+  }
+  /** @param {'map'|'again'|'shop'} next */
+  const leave = (next) => { sound.play('tap'); close(); onDone(next); };
+
+  /** @param {string} title @param {(HTMLElement|null)[]} body @param {HTMLElement[]} actions */
+  function showSheet(title, body, actions) {
+    const panel = put(el('div', 'panel'), el('h2', '', title), ...body, put(el('div', 'actions'), ...actions));
+    sheet.replaceChildren(panel); sheet.hidden = false;
+    const first = panel.querySelector('button'); if (first instanceof HTMLElement) first.focus({ preventScroll: true });
+  }
+  function pause() {
+    if (mode !== 'play') return;
+    mode = 'paused'; keys.left = keys.right = false; padMove = 0;
+    const mute = button('ghost', save.mute ? '소리 켜기' : '소리 끄기', () => { save.mute = !save.mute; store(); sound.setMuted(save.mute); mute.textContent = save.mute ? '소리 켜기' : '소리 끄기'; });
+    showSheet('잠깐 멈췄습니다', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), mute]);
+  }
+  function resume() { if (mode !== 'paused') return; sheet.hidden = true; mode = 'play'; last = performance.now(); }
+
+  function finish() {
+    mode = 'over'; view.setTarget(null); hint.hidden = true;
+    const won = b.over === 'win';
+    sound.play(won ? 'win' : 'lose');
+    let gain = 0, first = false;
+    if (won) { first = !save.wins[stage.id]; gain = bonesFor(stage, b.lost, first); save.wins[stage.id] = true; save.bones += gain; store(); }
+    timers.push(window.setTimeout(() => (won ? showWin(gain, first) : showLose()), 2000));
+  }
+
+  /** @param {number} gain @param {boolean} first */
+  function showWin(gain, first) {
+    const list = el('ul', 'gains');
+    /** @param {string} text @param {number} n */
+    const row = (text, n) => { const li = put(el('li'), words('span', '', text)); if (n > 0) { const bones = el('span', 'bones'); for (let i = 0; i < n; i++) bones.append(thumb('bone.it', 0, 36)); li.append(bones); } list.append(li); };
+    if (first) {
+      row(`굴을 무너뜨려 [뼈 ${stage.bones.win}개를] 찾았습니다.`, stage.bones.win);
+      const extra = gain - stage.bones.win;
+      if (stage.eggs && extra > 0) row(b.lost === 0 ? `알을 하나도 빼앗기지 않아 [뼈 ${extra}개를] 더 찾았습니다.` : `알을 ${b.lost}개만 빼앗겨 [뼈 ${extra}개를] 더 찾았습니다.`, extra);
+      else if (stage.eggs && stage.bones.keep > 0) row(`알을 ${b.lost}개 빼앗겨 [더 찾은 뼈는] 없습니다.`, 0);
+      if (stage.gift === 'hen') row('족제비가 숨겨 둔 [암탉의 알을] 되찾았습니다. [닭장에서 깨울 수 있습니다.]', 0);
+    } else row('다시 이겨서 [뼈 1개를] 찾았습니다.', 1);
+    const stats = el('p', 'stats', `${clockText(b.t)} 동안 닭 ${b.sent}마리를 보냈고 족제비 ${b.kills}마리를 잡았습니다.` + (stage.eggs ? ` 깨운 알은 ${b.woken}개입니다.` : ''));
+    sound.play('bone');
+    showSheet('족제비 굴을 무너뜨렸습니다', [list, stats, index === STAGES.length - 1 && first ? words('p', 'note', '여기까지가 지금 만들어 둔 세 판입니다. [더 깊은 굴은] 아직 없습니다.') : null],
+      [button('primary', '닭장에서 뼈 쓰기', () => leave('shop')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
+  }
+
+  function showLose() {
+    const tip = b.dug < 45 ? '지렁이 밭에 서 있던 시간이 짧았습니다. 모이가 모자라면 [닭을 보낼 수 없습니다.]'
+      : stage.eggs && b.woken < 3 ? '쓰러진 닭의 알을 거의 깨우지 못했습니다. [알 가까이에서 울면] 꼬리를 단 닭이 깨어납니다.'
+        : '족제비 떼가 더 셌습니다. 이긴 판을 다시 이기면 뼈를 하나씩 더 찾을 수 있고, 그 뼈로 [닭을 더 키울 수 있습니다.]';
+    showSheet('닭장이 무너졌습니다', [words('p', 'note', tip)], [button('primary', '다시 싸우기', () => leave('again')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
+  }
+
+  raf = requestAnimationFrame(tick);
+  return { close };
+}
