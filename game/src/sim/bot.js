@@ -1,7 +1,7 @@
 // @ts-check
 // 사람 대신 싸워 보는 프로그램. 이길 수 있는지, 울거나 캐지 않으면 얼마나 힘든지를 재는 데 쓴다.
-import { BREEDS } from './data.js';
-import { canSend } from './battle.js';
+import { BREEDS, FOES, foesOf } from './data.js';
+import { canSend, canGrow, growCost } from './battle.js';
 
 /**
  * @typedef {import('./battle.js').Battle} Battle
@@ -21,11 +21,22 @@ export const POLICIES = {
 /** @param {Battle} s @returns {Breed|null} */
 function pickSend(s) {
   /** @type {Record<Breed, number>} */
-  const n = { chick: 0, fighter: 0, hen: 0 };
-  for (const u of s.units) if (u.side === 'us' && !u.gone && u.state !== 'flee') n[/** @type {Breed} */ (u.kind)]++;
-  if (s.stage.eggs && canSend(s, 'hen') && n.hen < 2 && n.fighter >= 1) return 'hen';
-  if (n.fighter <= n.chick) return canSend(s, 'fighter') ? 'fighter' : s.feed > s.mods.cap - 12 && canSend(s, 'chick') ? 'chick' : null;
-  return canSend(s, 'chick') ? 'chick' : null;
+  const n = { chick: 0, fighter: 0, hen: 0, giant: 0, polish: 0 };
+  let foes = 0;
+  for (const u of s.units) { if (u.gone) continue; if (u.side === 'them') foes++; else if (u.state !== 'flee') n[/** @type {Breed} */ (u.kind)]++; }
+  const has = (/** @type {Breed} */ b) => s.mods.breeds.includes(b);
+  // 암탉은 앞줄이 서고 나서 보낸다. 여우가 나오는 판에서는 낳은 알이 여우 밥이 되므로 보내지 않는다
+  if (s.stage.eggs && !foesOf(s.stage).includes('fox') && canSend(s, 'hen') && n.hen < 2 && n.fighter + n.giant >= 2) return 'hen';
+  // 큰 닭은 한 마리를 늘 앞에 세워 둔다. 앞줄이 서 있고 모이가 거의 모였으면 다른 닭을 아낀다
+  if (has('giant') && n.giant < 1 && s.waits.giant <= 0 && n.fighter + n.chick >= 3) { if (canSend(s, 'giant')) return 'giant'; if (s.feed >= 25) return null; }
+  if (has('polish') && n.polish < 2 && foes >= 3 && canSend(s, 'polish')) return 'polish';
+  // 여우와 구렁이가 보이면 병아리를 미끼로 앞세운다. 오소리에게는 부리가 듣지 않으니 병아리를 아낀다
+  let bait = 0;
+  for (const u of s.units) if (u.side === 'them' && !u.gone) bait = Math.max(bait, u.kind === 'fox' ? 3 : u.kind === 'snake' ? 2 : 0);
+  if (n.chick < bait && canSend(s, 'chick')) return 'chick';
+  if (canSend(s, 'fighter')) return 'fighter';
+  // 싸움닭이 아직 못 나올 때 모이가 남으면 병아리를 더 보낸다
+  return s.waits.fighter > 0.5 && s.feed >= BREEDS.fighter.cost + 10 && canSend(s, 'chick') ? 'chick' : null;
 }
 
 /** @param {Policy} policy @returns {(s: Battle) => Input} */
@@ -33,8 +44,10 @@ export function makeBot(policy) {
   return (s) => {
     const r = s.rooster, m = s.mods;
     /** @type {Input} */
-    const out = { move: 0, crow: false, send: pickSend(s) };
-    if (r.state === 'down' || r.state === 'flee' || r.state === 'crow') return out;
+    const out = { move: 0, crow: false, send: pickSend(s), grow: false };
+    // 모이가 넉넉할 때 모이통을 키운다
+    if (canGrow(s) && s.feed >= growCost(s) + 20) { out.grow = true; out.send = null; }
+    if (r.state === 'down' || r.state === 'flee' || r.state === 'crow' || r.state === 'held') return out;
     let foeX = s.den.x, ourX = s.coop.x + 2, any = false, front = false;
     for (const u of s.units) {
       if (u.gone) continue;
@@ -59,13 +72,14 @@ export function makeBot(policy) {
       if (best > 0) { goal = at; diving = true; }
     }
     if (hover && !diving) goal = Math.min(ourX - 2.5, foeX - 3.5);
-    if (!diving && policy.dig && s.feed < m.cap - 8) {
+    if (!diving && policy.dig && s.feed < s.cap - 8) {
       // 천적에게서 떨어져 있는 밭 가운데 지렁이가 가장 굵은 곳
       let pick = null;
       for (const p of s.patches) if (p.left > 0 && p.x < foeX - 4 && (p.x < ourX + 1 || !any) && (!hover || Math.abs(p.x - goal) < 5) && (!pick || p.worth > pick.worth)) pick = p;
       if (pick) goal = pick.x;
     }
-    if (!diving) for (const u of s.units) if (u.side === 'them' && !u.gone && !u.egg && Math.abs(u.x - r.x) < 2.2) { goal = Math.min(goal, r.x - 3); break; }
+    // 천적이 닿을 만큼 가까이 오면 물러선다. 오소리가 밭을 파먹는 동안에는 물지 않는다
+    if (!diving) for (const u of s.units) if (u.side === 'them' && !u.gone && !u.egg && u.state !== 'eat' && Math.abs(u.x - r.x) < FOES[/** @type {import('./data.js').FoeKind} */ (u.kind)].reach * 1.25 + 1) { goal = Math.min(goal, r.x - 3); break; }
     const dx = goal - r.x;
     if (Math.abs(dx) > 0.35) out.move = dx > 0 ? 1 : -1;
     return out;
