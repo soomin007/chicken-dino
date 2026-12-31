@@ -200,8 +200,8 @@ export function icon(v) { return { kind: 9, size: 1, left: -1.0, right: 1.0, top
 /** 화면에 놓는 부품. v: 0 둥근 단추, 1 넓은 단추, 2 세모 단추, 3 널판 팻말, 4 막대 틀, 5 막대 속, 6 횃대, 7 모이통, 8 꼬리표
  * w, h 는 반 너비와 반 높이, press 는 눌린 정도, opt 는 팻말의 끈이나 모이통에 담긴 양, colors 는 앞면과 끈(못)과 줄의 색 */
 export function ui(v, { w = 1.5, h = 1.5, press = 0, opt = 0, colors = ['f6c634', 'd98f1e', 'e6d6ac'] } = {}) {
-  const [a, b2, c2 = 'e6d6ac'] = colors, flat = v === 6 || v === 7;
-  return { kind: 11, size: 1, left: -w - 0.3, right: w + 0.3, top: flat ? h : 6 + h, u: { uP: pal(a, b2, c2, a, a, a, 'e8998c', a), uVar: v, uUi: [w, h, press, opt] } };
+  const [a, b2, c2 = 'e6d6ac', d2 = a] = colors, flat = v === 6 || v === 7;
+  return { kind: 11, size: 1, left: -w - 0.3, right: w + 0.3, top: flat ? h : 6 + h, u: { uP: pal(a, b2, c2, d2, a, a, 'e8998c', a), uVar: v, uUi: [w, h, press, opt] } };
 }
 /** 굴속에 있는 천적의 굴: 풀 대신 마른 짚이 덮여 있다 */
 export function denIn() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('6b4a32', '8f887c', '8f887c', 'c9a85c', 'd2b56a', 'c9a85c', 'c9a85c', 'c9a85c') } }; }

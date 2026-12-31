@@ -515,7 +515,7 @@ vec2 thing(vec3 p){
 // 화면에 놓는 부품. 닭과 같은 점토로 빚어 같은 빛을 받게 한다.
 // 단추와 팻말은 높이 띄워 세워 놓고 아래에서 올려다보며 굽는다. 그래야 밝은 앞면 아래로 어두운 두께가 보인다.
 // 횃대와 모이통(uVar 6, 7)은 닭처럼 바닥에 놓고 굽는다.
-uniform float uVar;       // 0 둥근 단추, 1 넓은 단추, 2 세모 단추, 3 널판 팻말, 4 막대 틀, 5 막대 속, 6 횃대, 7 모이통, 8 꼬리표
+uniform float uVar;       // 0 둥근 단추, 1 넓은 단추, 2 세모 단추, 3 널판 팻말, 4 막대 틀, 5 막대 속, 6 횃대, 7 모이통, 8 꼬리표, 9 닭 딱지
 uniform vec4 uUi;         // 반 너비, 반 높이, 눌린 정도, 갈래(팻말의 끈, 모이통에 담긴 양)
 float rbox2(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 // 납작한 모양을 앞뒤로 두껍게 한다. 모서리는 둥글린다
@@ -564,15 +564,19 @@ vec2 thing(vec3 p){
     return un(res, vec2(rim, 2.0));
   }
   if (uVar < 3.5){
-    // 널판 팻말: 가로 널 몇 장을 못으로 이어 붙였다
-    float n = max(1.0, floor(2.0 * H / 0.9 + 0.5)), ph = 2.0 * H / n, fy = (q.y + H) / ph, iy = clamp(floor(fy), 0.0, n - 1.0);
-    float ox = (h11(iy) - 0.5) * 0.22, bd = min(fract(fy), 1.0 - fract(fy)) * ph;
+    // 널판 팻말: 가로 널 몇 장을 못으로 이어 붙였다. uUi.w 가 홀수면 끈으로 매달고, 2 이상이면 한 장짜리다.
+    // 글씨를 적는 판은 한 장으로 켠다. 여러 장이면 널 사이의 이음매가 글씨를 가로지른다
+    float rope = mod(uUi.w, 2.0), one = step(1.5, uUi.w);
+    float n = one > 0.5 ? 1.0 : max(1.0, floor(2.0 * H / 0.9 + 0.5)), ph = 2.0 * H / n, fy = (q.y + H) / ph, iy = clamp(floor(fy), 0.0, n - 1.0);
+    float ox = one > 0.5 ? 0.0 : (h11(iy) - 0.5) * 0.22, bd = min(fract(fy), 1.0 - fract(fy)) * ph;
     float d2 = rbox2(vec2(q.x - ox, q.y), vec2(W, H), 0.12);
     float d = ext(d2, q.z, 0.22, 0.07) + 0.05 * smoothstep(0.075, 0.0, bd) * step(0.5, n - 0.5) * step(abs(q.y), H - 0.1);
     vec2 res = vec2(d * 0.85, 1.0);
-    for (int i = 0; i < 6; i++){ float fi = float(i); if (fi > n - 0.5) break; float cy = -H + (fi + 0.5) * ph, o = (h11(fi) - 0.5) * 0.22;
+    if (one > 0.5){ float cy = H > 0.9 ? H - 0.30 : 0.0;      // 한 장짜리는 네 귀퉁이에(낮은 판은 양 끝 가운데에) 못을 친다
+      res = un(res, vec2(length(vec3(abs(q.x) - (W - 0.30), abs(q.y) - cy, q.z - 0.22)) - 0.09, 2.0)); }
+    else for (int i = 0; i < 6; i++){ float fi = float(i); if (fi > n - 0.5) break; float cy = -H + (fi + 0.5) * ph, o = (h11(fi) - 0.5) * 0.22;
       res = un(res, vec2(length(vec3(abs(q.x - o) - (W - 0.30), q.y - cy, q.z - 0.22)) - 0.09, 2.0)); }
-    if (uUi.w > 0.5){ vec3 s = vec3(abs(q.x) - W * 0.72, q.y, q.z + 0.05); res = un(res, vec2(cone(s, vec4(0.0, H - 0.25, 0.0, 0.055), vec4(0.0, H + 6.0, 0.0, 0.055)), 3.0));
+    if (rope > 0.5){ vec3 s = vec3(abs(q.x) - W * 0.72, q.y, q.z + 0.05); res = un(res, vec2(cone(s, vec4(0.0, H - 0.25, 0.0, 0.055), vec4(0.0, H + 6.0, 0.0, 0.055)), 3.0));
       res = un(res, vec2(length(s - vec3(0.0, H - 0.25, 0.26)) - 0.11, 3.0)); }
     return res;
   }
@@ -586,6 +590,14 @@ vec2 thing(vec3 p){
     // 막대 속: 틀의 홈에 꼭 맞는 점토 가래
     float d2 = rbox2(q.xy, vec2(W - 0.26, H - 0.23), H - 0.23);
     return vec2(ext(d2, q.z - 0.20, 0.10, 0.09), 1.0);
+  }
+  if (uVar > 8.5){
+    // 닭 딱지: 밝게 칠한 나무 딱지. 위쪽은 얕게 파내어 하늘빛으로 칠한 창이고(닭이 여기 보인다), 아래쪽 띠에는 값을 적는다
+    vec3 g = p - vec3(0.0, 6.0, 0.0); float t = mix(0.30, 0.15, uUi.z); g.z += 0.30 - t;
+    float lab = 0.82, d2 = rbox2(g.xy, vec2(W, H), 0.24);
+    float win = rbox2(g.xy - vec2(0.0, lab * 0.5), vec2(W - 0.15, H - 0.15 - lab * 0.5), 0.17);
+    float d = max(ext(d2, g.z, t, 0.08), -ext(win, g.z - t, 0.13, 0.03));
+    return vec2(d, win < 0.02 && g.z < t - 0.06 ? 6.0 : 1.0);
   }
   // 꼬리표: 구멍에 끈을 꿴 작은 나무 조각
   vec3 g = q; g.xy = rot(0.07) * g.xy;

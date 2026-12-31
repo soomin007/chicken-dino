@@ -44,7 +44,7 @@ const HINTS = {
     { id: 's-held', text: '수탉이 감겼어요! 닭들이 구렁이를 때려 주면 [풀려난답니다.] 울고 있을 때는 [감기지 않아요.]', when: (b) => b.rooster.state === 'held', ttl: 8 },
   ],
   long: [
-    { id: 'l-grow', text: TOUCH ? '이 굴은 아주 길어요. 모이가 넉넉하면 [모이통 키우기를 눌러 보세요.] 더 많이 담기고 [저절로 차는 모이도] 늘어난답니다.' : '이 굴은 아주 길어요. 모이가 넉넉하면 [G를 눌러 모이통을 키워 보세요.] 더 많이 담기고 [저절로 차는 모이도] 늘어난답니다.', when: (b) => b.t > 0.3, done: (b) => b.bin > 0, ttl: 14 },
+    { id: 'l-grow', text: TOUCH ? '이 굴은 아주 길어요. 모이가 넉넉하면 모이통 위의 [키우기 단추를 눌러 보세요.] 더 많이 담기고 [저절로 차는 모이도] 늘어난답니다.' : '이 굴은 아주 길어요. 모이가 넉넉하면 [G를 눌러 모이통을 키워 보세요.] 더 많이 담기고 [저절로 차는 모이도] 늘어난답니다.', when: (b) => b.t > 0.3, done: (b) => b.bin > 0, ttl: 14 },
   ],
   fox: [
     { id: 'f-bite', text: '여우는 날쌔고, [한 입에 닭을 쓰러뜨려요.] 큰 닭이 아니면 버티지 못하니까 [병아리를 미끼로] 앞세워 보세요.', when: (b) => has(b, 'fox'), ttl: 11 },
@@ -114,18 +114,18 @@ export async function openBattle(root, index, onDone) {
   const feed = put(el('div', 'feed'), put(el('span', 'feed-n'), feedN, feedCap));
   feed.setAttribute('role', 'img');
   const flock = el('span', 'flock', '');
-  // 닭들은 횃대에 앉아 차례를 기다린다. 닭마다 제 자리가 있어서, 닭이 늘어도 자리가 바뀌지 않는다. 아직 없는 닭의 자리는 빈 장대다
+  // 닭마다 딱지가 하나씩 있다. 딱지의 자리는 닭마다 정해져 있어서, 닭이 늘어도 자리가 바뀌지 않는다. 아직 없는 닭의 자리는 비워 둔다
   /** @type {{ breed: Breed, btn: HTMLButtonElement }[]} */
   const birds = [];
   const slots = el('div', 'slots');
   BREED_ORDER.slice(0, SLOTS).forEach((breed, n) => {
     if (!b.mods.breeds.includes(breed)) return;
-    // 누르면 값이 적힌 꼬리표가 흔들린다
-    const btn = pressButton('bird', () => { sendQ = breed; btn.classList.remove('tap'); void btn.offsetWidth; btn.classList.add('tap'); });
+    const btn = pressButton('bird', () => { sendQ = breed; });
     // 그림을 두 장 겹친다. 빛바랜 그림 위로, 다시 보낼 수 있게 될수록 제 빛깔의 그림이 발끝에서부터 차오른다
-    const look = `${breed}.${b.mods.form[breed]}.idle`, dim = thumb(look, 0, 56), lit = thumb(look, 0, 56);
+    const look = `${breed}.${b.mods.form[breed]}.idle`, dim = thumb(look, 0, 58), lit = thumb(look, 0, 58);
     dim.classList.add('dim'); lit.classList.add('lit');
-    put(btn, put(el('span', 'bird-art'), dim, lit), put(el('span', 'bird-tag'), put(el('span', 'bird-cost'), thumb('worm.it', 0, 16), String(BREEDS[breed].cost))), TOUCH ? null : el('span', 'key', String(n + 1)));
+    // 딱지 그림 위에 닭을 얹고, 아래쪽 띠에 값을 적는다
+    put(btn, el('i', 'bird-plate'), put(el('span', 'bird-art'), dim, lit), put(el('span', 'bird-cost'), thumb('worm.it', 0, 18), String(BREEDS[breed].cost)), TOUCH ? null : el('span', 'key', String(n + 1)));
     btn.setAttribute('aria-label', `${BREEDS[breed].name} 보내기, 모이 ${BREEDS[breed].cost}`);
     btn.dataset.breed = breed; btn.style.setProperty('--n', String(n));
     slots.append(btn); birds.push({ breed, btn });
@@ -133,7 +133,7 @@ export async function openBattle(root, index, onDone) {
   // 모이통 키우기. 긴 판에서만 나오고, 싸우는 동안 모이를 치러 모이통을 키운다
   const growN = el('b', '', '');
   const growBtn = pressButton('grow', () => { growQ = true; });
-  put(growBtn, el('span', 'grow-name', '모이통 키우기'), put(el('span', 'grow-cost'), thumb('worm.it', 0, 16), growN), TOUCH ? null : el('span', 'key', 'G'));
+  put(growBtn, el('span', 'grow-name', '키우기'), put(el('span', 'grow-cost'), thumb('worm.it', 0, 18), growN), TOUCH ? null : el('span', 'key', 'G'));
   growBtn.hidden = !stage.grow;
   const crowN = el('b', 'crow-n', '');
   const crowBtn = pressButton('crow', () => { crowBuf = 0.35; });
@@ -333,8 +333,8 @@ export async function openBattle(root, index, onDone) {
   const leave = (next) => { sound.play('tap'); close(); onDone(next); };
 
   /** @param {string} title @param {(HTMLElement|null)[]} body @param {HTMLElement[]} actions */
-  function showSheet(title, body, actions) {
-    const panel = put(el('div', 'panel'), el('h2', '', title), ...body, put(el('div', 'actions'), ...actions));
+  function showSheet(title, body, actions, tone = '') {
+    const panel = put(el('div', 'panel'), el('h2', tone, title), ...body, put(el('div', 'actions'), ...actions));
     sheet.replaceChildren(panel); sheet.hidden = false;
     const first = panel.querySelector('button'); if (first instanceof HTMLElement) first.focus({ preventScroll: true });
   }
@@ -369,14 +369,14 @@ export async function openBattle(root, index, onDone) {
     } else row('또 이겨서 [뼈 1개를] 찾았어요.', 1);
     sound.play('bone');
     showSheet(owner + ' 굴이 와르르 무너졌어요!', [list, index === STAGES.length - 1 && first ? words('p', 'note', '족제비네 집까지 무너뜨렸어요! [첫 층은 여기까지랍니다.] 더 깊은 층은 [아직 만드는 중이에요.]') : null],
-      [button('primary', '닭장에서 뼈 쓰기', () => leave('shop')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
+      [button('primary', '닭장에서 뼈 쓰기', () => leave('shop')), button('ghost', '지도로 돌아가기', () => leave('map'))], 'won');
   }
 
   function showLose() {
     const tip = b.dug < 45 ? '지렁이 밭에 서 있던 시간이 짧았어요. 모이가 모자라면 [닭을 보낼 수 없답니다.]'
       : stage.eggs && b.woken < 3 ? '쓰러진 닭의 알을 거의 깨우지 못했어요. [알 가까이에서 울면] 꼬리를 단 닭이 깨어난답니다.'
         : '천적들이 더 셌어요. 이긴 판을 다시 이기면 뼈를 하나씩 더 찾을 수 있고, 그 뼈로 [닭을 더 키울 수 있답니다.]';
-    showSheet('저런, 닭장이 무너졌어요', [words('p', 'note', tip)], [button('primary', '다시 싸우기', () => leave('again')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
+    showSheet('저런, 닭장이 무너졌어요', [words('p', 'note', tip)], [button('primary', '다시 싸우기', () => leave('again')), button('ghost', '지도로 돌아가기', () => leave('map'))], 'lost');
   }
 
   raf = requestAnimationFrame(tick);
