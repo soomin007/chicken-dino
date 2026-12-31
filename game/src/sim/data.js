@@ -121,17 +121,17 @@ export const STAGES = [
 
 /** @type {Upgrade[]} */
 export const UPGRADES = [
-  { id: 'chickTail', group: 'flock', name: '병아리의 꼬리', cost: 3, from: 1, text: '맞아도 [튕겨 나가지 않고,] 꼬리로 버티고 서서 [적을 막습니다.]' },
-  { id: 'run', group: 'rooster', name: '수탉의 긴 다리', cost: 3, from: 1, text: '수탉이 훨씬 [빨리 달립니다.] 알이 떨어진 곳까지 [금방 갑니다.]' },
-  { id: 'fighterTail', group: 'flock', name: '싸움닭의 꼬리', cost: 4, from: 2, text: '발로 찬 뒤 몸을 돌려 꼬리로 [한 번 더 칩니다.] 곁에 있는 적도 [함께 맞습니다.]' },
-  { id: 'hen', group: 'flock', name: '암탉 깨우기', cost: 3, from: 2, text: '되찾은 알에서 [암탉이 깨어납니다.] 암탉은 뒤에 서서 [알을 낳고,] 수탉이 울면 그 알이 [병아리로 깨어납니다.]' },
-  { id: 'henTail', group: 'flock', name: '암탉의 꼬리', cost: 4, from: 2, needs: 'hen', text: '낳은 알을 꼬리로 밀어 수탉이 있는 곳까지 [굴려 보냅니다.]' },
-  { id: 'crowFar', group: 'rooster', name: '울음주머니', cost: 4, from: 2, text: '울음이 훨씬 [멀리 닿습니다.] 뒤에서도 알을 [깨울 수 있습니다.]' },
-  { id: 'dig', group: 'rooster', name: '땅 파는 발톱', cost: 4, from: 3, text: '지렁이를 훨씬 [빨리 캡니다.]' },
-  { id: 'crowSoon', group: 'rooster', name: '긴 꽁지', cost: 4, from: 3, text: '한 번 울고 나서 숨을 고르는 [시간이 줄어듭니다.]' },
-  { id: 'bin', group: 'coop', name: '큰 모이통', cost: 3, from: 3, text: '모이를 더 많이 [담아 둘 수 있습니다.]' },
-  { id: 'trickle', group: 'coop', name: '모이 주는 통', cost: 4, from: 3, text: '캐지 않아도 저절로 차는 [모이가 늘어납니다.]' },
-  { id: 'sturdy', group: 'coop', name: '뼈로 덧댄 닭장', cost: 3, from: 3, text: '닭장이 [더 오래 버팁니다.]' },
+  { id: 'chickTail', group: 'flock', name: '병아리의 꼬리', cost: 3, from: 1, text: '맞아도 [튕겨 나가지 않아요.] 꼬리로 꿋꿋이 버티고 서서 [족제비를 막아 준답니다.]' },
+  { id: 'run', group: 'rooster', name: '수탉의 긴 다리', cost: 3, from: 1, text: '수탉이 훨씬 [빨리 달려요.] 알이 떨어진 곳까지 [금방 갈 수 있어요.]' },
+  { id: 'fighterTail', group: 'flock', name: '싸움닭의 꼬리', cost: 4, from: 2, text: '발로 뻥 찬 다음 몸을 빙글 돌려 꼬리로 [한 번 더 쳐요.] 곁에 있는 족제비도 [함께 맞는답니다.]' },
+  { id: 'hen', group: 'flock', name: '암탉 깨우기', cost: 3, from: 2, text: '되찾은 알에서 [암탉이 깨어나요.] 암탉은 뒤에 서서 [알을 낳고,] 수탉이 울면 그 알이 [병아리로 깨어난답니다.]' },
+  { id: 'henTail', group: 'flock', name: '암탉의 꼬리', cost: 4, from: 2, needs: 'hen', text: '낳은 알을 꼬리로 밀어서 수탉이 있는 곳까지 [데굴데굴 굴려 보내요.]' },
+  { id: 'crowFar', group: 'rooster', name: '울음주머니', cost: 4, from: 2, text: '울음소리가 훨씬 [멀리 닿아요.] 뒤에서도 알을 [깨울 수 있어요.]' },
+  { id: 'dig', group: 'rooster', name: '땅 파는 발톱', cost: 4, from: 3, text: '지렁이를 훨씬 [빨리 캐요.]' },
+  { id: 'crowSoon', group: 'rooster', name: '긴 꽁지', cost: 4, from: 3, text: '한 번 울고 나서 숨을 고르는 [시간이 줄어들어요.]' },
+  { id: 'bin', group: 'coop', name: '큰 모이통', cost: 3, from: 3, text: '모이를 더 많이 [담아 둘 수 있어요.]' },
+  { id: 'trickle', group: 'coop', name: '모이 주는 통', cost: 4, from: 3, text: '캐지 않아도 저절로 차는 [모이가 늘어나요.]' },
+  { id: 'sturdy', group: 'coop', name: '뼈로 덧댄 닭장', cost: 3, from: 3, text: '닭장이 [더 오래 버텨요.]' },
 ];
 
 /** @typedef {Partial<Record<UpgradeId, boolean>>} Owned */

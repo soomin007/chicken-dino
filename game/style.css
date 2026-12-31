@@ -80,37 +80,23 @@ button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18re
 /* 테이프 쪽지 */
 .purse, .chip, .hint, .lost, .flock, .room-sign, .bird-cost, .gains li { background: var(--paper); color: var(--ink); border: 0.11rem solid var(--ink); border-radius: var(--tape); }
 
-/* 지도: 땅을 옆에서 자른 그림. 위는 하늘과 풀밭이고 아래로 갈수록 흙이 깊어진다 */
-.map { position: relative; box-sizing: border-box; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-  padding: calc(0.5rem + var(--safe-t)) calc(1rem + var(--safe-r)) calc(0.7rem + var(--safe-b)) calc(1rem + var(--safe-l));
-  background: linear-gradient(#d3edf4 0 4.5rem, var(--ink) 4.5rem 4.66rem, #86a84f 4.66rem 5.4rem, #5e7f38 5.4rem 5.7rem, #7a563c 5.7rem, #4a3324 55%, var(--soil) 100%); }
-.map-head { display: flex; align-items: flex-start; gap: 0.6rem; min-height: 3.2rem; }
+/* 지도: 땅을 옆에서 자른 그림 한 장이 화면을 다 채우고, 이름과 단추들은 그 위에 떠 있다. 그림은 mapscreen.js 가 그린다 */
+.map { position: relative; height: 100%; overflow: hidden; background: var(--soil); }
+.map-view { position: absolute; left: 0; top: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.map-view:active { cursor: grabbing; }
+.map-head { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; gap: 0.6rem;
+  padding: calc(0.5rem + var(--safe-t)) calc(1rem + var(--safe-r)) 0 calc(1rem + var(--safe-l)); pointer-events: none; }
+.map-head button { pointer-events: auto; }
 .title { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 0.9rem; }
 .title h1 { font-family: var(--display); font-size: 2.15rem; line-height: 1.1; color: var(--paper); text-shadow: var(--outline); transform: rotate(-1.5deg); }
-.sub { font-size: 0.86rem; color: var(--ink); }
-.dig { position: relative; min-height: 0; }
-.relic { position: absolute; opacity: 0.7; pointer-events: none; }
-/* 굴은 흙을 파낸 구멍이다. 왼쪽 위에서 오른쪽 아래로 한 칸씩 내려간다 */
-.room { --i: 0; position: absolute; left: calc(1% + var(--i) * 30%); top: calc(var(--i) * 22%); width: 27%; height: 54%; padding: 0; background: #1c110a;
-  border: var(--line) solid var(--ink); border-radius: 2.2rem 2.8rem 2.4rem 3rem / 2.6rem 2.2rem 3rem 2.4rem;
-  box-shadow: 0 0 0 0.38rem #9a7150, 0 0 0 calc(0.38rem + var(--line)) var(--ink); }
-.room.picked { box-shadow: 0 0 0 0.38rem var(--yolk), 0 0 0 calc(0.38rem + var(--line)) var(--ink); }
-.room-view { width: 100%; height: 100%; border-radius: inherit; }
-.room.locked .room-view { filter: brightness(0.4) saturate(0.5); }
-.room-sign { position: absolute; left: 1rem; bottom: -0.75rem; padding: 0.05rem 0.65rem 0.12rem; font-size: 0.98rem; white-space: nowrap; transform: rotate(-2deg); }
-.room.picked .room-sign { background: var(--yolk); }
-.room-mark { position: absolute; right: 0.7rem; top: -0.55rem; width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border: var(--line) solid var(--ink); border-radius: 50%; background: var(--leaf); color: var(--ink); }
-.room-mark.shut { background: var(--board); }
-.room-mark .ico { width: 1.1rem; height: 1.1rem; }
-/* 다음에 갈 굴을 가리키는 세모 */
-.pointer { position: absolute; left: 50%; top: 0.55rem; margin-left: -0.85rem; width: 1.7rem; height: 1.4rem; background: var(--ink); clip-path: polygon(50% 100%, 0 0, 100% 0); animation: bob 0.9s ease-in-out infinite; }
-.pointer::after { content: ''; position: absolute; inset: 0.15rem 0.33rem 0.42rem; background: var(--yolk); clip-path: polygon(50% 100%, 0 0, 100% 0); }
-.room.deep { width: 8%; height: 32%; background: #130b06; border-radius: 1.6rem 1.9rem 1.2rem 1.4rem / 1.9rem 1.6rem 1.4rem 1.2rem; }
-.room.deep .room-sign { left: auto; right: -0.2rem; font-size: 0.82rem; }
-.tunnel { --i: 1; position: absolute; left: calc(var(--i) * 30% - 3%); top: calc(var(--i) * 22% + 10%); width: 5%; height: 12%; z-index: 1; background: #1c110a;
-  border-top: var(--line) solid var(--ink); border-bottom: var(--line) solid var(--ink); box-shadow: inset 0 0.38rem 0 #9a7150, inset 0 -0.38rem 0 #9a7150; }
-.room-sign, .room-mark, .pointer { z-index: 2; }
-.map-foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; min-height: 4.4rem; padding-top: 0.7rem; }
+.sub { font-size: 0.86rem; color: var(--paper); text-shadow: var(--outline); }
+/* 옆의 굴로 넘기는 단추. 굴이 놓이는 높이의 한가운데에 둔다 */
+.turn { position: absolute; top: calc(3.3rem + (100% - 8.9rem) / 2 - 1.4rem); }
+.turn.prev { left: calc(0.8rem + var(--safe-l)); }
+.turn.next { right: calc(0.8rem + var(--safe-r)); }
+.map-foot { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; min-height: 4.4rem;
+  padding: 0 calc(1rem + var(--safe-r)) calc(0.7rem + var(--safe-b)) calc(1rem + var(--safe-l)); pointer-events: none; }
+.map-foot > * { pointer-events: auto; }
 .coop-box { display: flex; align-items: center; gap: 0.6rem; }
 .purse { display: flex; align-items: center; gap: 0.1rem; padding: 0 0.7rem 0 0.25rem; transform: rotate(-1.5deg); }
 .purse b { font-family: var(--display); font-weight: 400; font-size: 1.45rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
@@ -127,7 +113,7 @@ button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18re
 .sheet { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 0.7rem calc(0.8rem + var(--safe-r)) 0.9rem calc(0.8rem + var(--safe-l)); overflow: auto; background: rgba(24, 14, 9, 0.6); }
 .panel { position: relative; box-sizing: border-box; width: min(100%, 33rem); display: grid; gap: 0.6rem; padding: 1.1rem 1.4rem 1.2rem; color: var(--ink);
   background: repeating-linear-gradient(90deg, rgba(150, 112, 63, 0.13) 0 0.1rem, rgba(150, 112, 63, 0) 0.1rem 0.46rem) var(--board);
-  border: var(--line) solid var(--ink); border-radius: var(--cut); box-shadow: 0 0.42rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.42rem 0 0 var(--ink); transform: rotate(-0.4deg); }
+  border: var(--line) solid var(--ink); border-radius: var(--cut); box-shadow: 0 0.42rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.42rem 0 0 var(--ink); animation: drop 0.24s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .panel h2 { font-family: var(--display); font-size: 1.75rem; line-height: 1.15; }
 .panel p { max-width: 36em; }
 .note, .stats { color: var(--ink-soft); font-size: 0.9rem; line-height: 1.4; }
@@ -249,13 +235,14 @@ button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18re
 .crow .key { top: auto; left: 0; right: 0; bottom: 0.55rem; text-align: center; color: inherit; }
 
 @keyframes bump { 40% { transform: scale(1.08); } }
+@keyframes drop { 0% { transform: translateY(-0.9rem) scale(0.95); opacity: 0; } }
 @keyframes wobble { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
 @keyframes pop { 0% { transform: translateY(0.18rem) scale(0.95); } 60% { transform: translateY(-0.14rem) scale(1.05); } }
 @keyframes nope { 25% { transform: translateX(-0.25rem); } 75% { transform: translateX(0.25rem); } }
 @keyframes call { 50% { outline-color: var(--yolk); outline-offset: 0.25rem; } }
 @keyframes bob { 50% { transform: translateY(0.35rem); } }
 @media (prefers-reduced-motion: reduce) {
-  .crow.hot, .crow.ready, .bird.ready, .bump, .bird.nope, .pointer, .egg { animation: none; }
+  .crow.hot, .crow.ready, .bird.ready, .bump, .bird.nope, .panel, .egg { animation: none; }
   .crow.hot { outline-color: var(--yolk); }
   .card { transition: none; }
 }

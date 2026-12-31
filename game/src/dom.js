@@ -32,6 +32,15 @@ export function pressButton(cls, onPress) {
   return b;
 }
 
+/**
+ * 낱말의 끝소리에 맞는 조사를 붙인다. josa('암탉', '을', '를') 은 '암탉을' 이다.
+ * @param {string} word @param {string} closed 받침이 있을 때 @param {string} open 받침이 없을 때
+ */
+export function josa(word, closed, open) {
+  const c = word.charCodeAt(word.length - 1);
+  return word + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? closed : open);
+}
+
 /** @param {HTMLElement} parent @param {...(Element|string|null)} kids @returns {HTMLElement} */
 export function put(parent, ...kids) {
   for (const k of kids) if (k !== null) parent.append(k);

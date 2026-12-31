@@ -20,21 +20,21 @@ const flags = { grab: false, down: false, peck: false };
 /** @type {Record<string, Hint[]>} */
 const HINTS = {
   yard: [
-    { id: 'y-move', text: TOUCH ? '[가고 싶은 곳을 누르면] 수탉이 그리로 갑니다. [지렁이 밭 위에] 세워 두면 저절로 헤집어 [모이를 캡니다.]' : '[방향키로 수탉을 움직여] [지렁이 밭 위에] 세워 보세요. 서 있으면 저절로 헤집어 [모이를 캡니다.]', when: (b) => b.t > 0.3, done: (b) => b.dug > 0 },
-    { id: 'y-send', text: TOUCH ? '모이가 모이면 [병아리를 보내세요.] 닭들은 스스로 걸어가 [족제비와 싸웁니다.]' : '모이가 모이면 [병아리를 보내세요.] [숫자 1과 2를 눌러도] 됩니다. 닭들은 스스로 걸어가 [족제비와 싸웁니다.]', when: (b) => b.dug > 0 || b.t > 12, done: (b) => b.sent >= 2 },
-    { id: 'y-goal', text: '[오른쪽 끝의 족제비 굴을] 무너뜨리면 이깁니다. 수탉은 싸우지 못하니 족제비가 오면 [뒤로 물러나세요.]', when: (b) => b.sent >= 2, ttl: 8 },
-    { id: 'y-peck', text: '수탉이 물렸습니다. 뒤로 물러나 있으면 [기운을 되찾습니다.]', when: () => flags.peck, ttl: 6 },
-    { id: 'y-full', text: '모이통이 가득 찼습니다. 닭을 보내야 [다시 캘 수 있습니다.]', when: (b) => b.feed >= b.mods.cap - 1, ttl: 6 },
+    { id: 'y-move', text: TOUCH ? '[가고 싶은 곳을 콕 누르면] 수탉이 그리로 가요. [지렁이 밭 위에] 세워 두면 저절로 땅을 헤집어 [모이를 캔답니다.]' : '[방향키로 수탉을 움직여] [지렁이 밭 위에] 세워 보세요. 서 있으면 저절로 땅을 헤집어 [모이를 캔답니다.]', when: (b) => b.t > 0.3, done: (b) => b.dug > 0 },
+    { id: 'y-send', text: TOUCH ? '모이가 모였으면 [병아리를 보내 보세요.] 닭들은 씩씩하게 걸어가 [족제비와 싸운답니다.]' : '모이가 모였으면 [병아리를 보내 보세요.] [숫자 1과 2를 눌러도] 돼요. 닭들은 씩씩하게 걸어가 [족제비와 싸운답니다.]', when: (b) => b.dug > 0 || b.t > 12, done: (b) => b.sent >= 2 },
+    { id: 'y-goal', text: '[오른쪽 끝의 족제비 굴을] 무너뜨리면 이겨요. 수탉은 싸울 줄 모르니까 족제비가 오면 [얼른 뒤로 물러나세요.]', when: (b) => b.sent >= 2, ttl: 8 },
+    { id: 'y-peck', text: '아야, 수탉이 물렸어요! 뒤로 물러나 쉬면 [기운을 되찾는답니다.]', when: () => flags.peck, ttl: 6 },
+    { id: 'y-full', text: '모이통이 가득 찼어요. 닭을 보내야 [다시 캘 수 있어요.]', when: (b) => b.feed >= b.mods.cap - 1, ttl: 6 },
   ],
   mouth: [
-    { id: 'm-egg', text: '여기서부터는 쓰러진 닭이 [알로 남습니다.] [알 가까이에서 울면] 알이 깨어납니다.', when: (b) => b.t > 0.3, done: (b) => b.eggs.length > 0, ttl: 9 },
-    { id: 'm-crow', text: TOUCH ? '알이 생겼습니다. [둥근 테두리 안에] 알이 들어오게 다가가 [울기 단추를 누르세요.] 깨어난 닭은 [꼬리를 달고 나옵니다.]' : '알이 생겼습니다. [둥근 테두리 안에] 알이 들어오게 다가가 [스페이스바를 누르세요.] 깨어난 닭은 [꼬리를 달고 나옵니다.]', when: (b) => b.eggs.length > 0, done: (b) => b.woken > 0 },
-    { id: 'm-steal', text: '족제비가 알을 굴려 갑니다. [굴에 들어가기 전에] 따라가서 울면 [알을 되찾습니다.]', when: () => flags.grab, ttl: 8 },
-    { id: 'm-rest', text: '한 번 울면 [숨을 고를 시간이] 필요합니다. 알이 여러 개 모였을 때 울면 [한꺼번에 깨어납니다.]', when: (b) => b.woken > 0, ttl: 8 },
-    { id: 'm-down', text: '수탉이 쓰러지면 알이 되어 [닭장 앞으로 굴러갑니다.] 그동안은 [울 수 없습니다.]', when: () => flags.down, ttl: 7 },
+    { id: 'm-egg', text: '여기서부터는 쓰러진 닭이 [알로 남아요.] [알 가까이에서 울면] 알이 다시 깨어난답니다.', when: (b) => b.t > 0.3, done: (b) => b.eggs.length > 0, ttl: 9 },
+    { id: 'm-crow', text: TOUCH ? '알이 생겼어요! [둥근 테두리 안에] 알이 들어오게 다가가서 [울기 단추를 눌러 보세요.] 깨어난 닭은 [꼬리를 달고 나온답니다.]' : '알이 생겼어요! [둥근 테두리 안에] 알이 들어오게 다가가서 [스페이스바를 눌러 보세요.] 깨어난 닭은 [꼬리를 달고 나온답니다.]', when: (b) => b.eggs.length > 0, done: (b) => b.woken > 0 },
+    { id: 'm-steal', text: '저런, 족제비가 알을 굴려 가요! [굴에 들어가기 전에] 쫓아가서 울면 [알을 되찾을 수 있어요.]', when: () => flags.grab, ttl: 8 },
+    { id: 'm-rest', text: '한 번 울고 나면 [숨을 고를 시간이] 필요해요. 알이 여러 개 모였을 때 울면 [한꺼번에 깨어난답니다.]', when: (b) => b.woken > 0, ttl: 8 },
+    { id: 'm-down', text: '수탉이 쓰러지면 알이 되어 [닭장 앞으로 데굴데굴 굴러가요.] 그동안은 [울 수 없답니다.]', when: () => flags.down, ttl: 7 },
   ],
   worms: [
-    { id: 'w-fat', text: '굴에 가까운 밭일수록 [지렁이가 굵습니다.] 앞줄이 밀리면 그 밭을 [족제비에게 내주게 됩니다.]', when: (b) => b.t > 0.3, ttl: 9 },
+    { id: 'w-fat', text: '족제비 굴에 가까운 밭일수록 [지렁이가 통통해요.] 앞줄이 밀리면 그 밭을 [족제비에게 내주게 된답니다.]', when: (b) => b.t > 0.3, ttl: 9 },
   ],
 };
 
@@ -71,7 +71,7 @@ export async function openBattle(root, index, onDone) {
   const lost = put(el('p', 'lost'), '빼앗긴 알 ', lostN); lost.hidden = !stage.eggs;
   const hud = put(el('header', 'hud'), ours.box, mini, theirs.box, pauseBtn, lost);
   const hint = el('p', 'hint'); hint.setAttribute('role', 'status'); hint.hidden = true;
-  const card = put(el('div', 'card'), el('h2', '', stage.name), el('p', '', '족제비 굴을 무너뜨리면 이깁니다'));
+  const card = put(el('div', 'card'), el('h2', '', stage.name), el('p', '', '족제비 굴을 무너뜨리면 이겨요'));
   const stageBox = put(el('div', 'stage'), world, hud, hint, card);
 
   /** @param {string} cls @param {'left'|'right'} dir @param {string} label */
@@ -282,7 +282,7 @@ export async function openBattle(root, index, onDone) {
     if (mode !== 'play') return;
     mode = 'paused'; keys.left = keys.right = false; pads.clear(); mvL.classList.remove('held'); mvR.classList.remove('held');
     const mute = button('ghost', save.mute ? '소리 켜기' : '소리 끄기', () => { save.mute = !save.mute; store(); sound.setMuted(save.mute); mute.textContent = save.mute ? '소리 켜기' : '소리 끄기'; });
-    showSheet('잠깐 멈췄습니다', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), mute]);
+    showSheet('잠깐 쉬어 가요', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), mute]);
   }
   function resume() { if (mode !== 'paused') return; sheet.hidden = true; mode = 'play'; last = performance.now(); }
 
@@ -301,22 +301,22 @@ export async function openBattle(root, index, onDone) {
     /** @param {string} text @param {number} n */
     const row = (text, n) => { const li = put(el('li'), words('span', '', text)); if (n > 0) { const bones = el('span', 'bones'); for (let i = 0; i < n; i++) bones.append(thumb('bone.it', 0, 34)); li.append(bones); } list.append(li); };
     if (first) {
-      row(`굴을 무너뜨려 [뼈 ${stage.bones.win}개를] 찾았습니다.`, stage.bones.win);
+      row(`굴을 무너뜨리고 [뼈 ${stage.bones.win}개를] 찾았어요.`, stage.bones.win);
       const extra = gain - stage.bones.win;
-      if (stage.eggs && extra > 0) row(b.lost === 0 ? `알을 하나도 빼앗기지 않아 [뼈 ${extra}개를] 더 찾았습니다.` : `알을 ${b.lost}개만 빼앗겨 [뼈 ${extra}개를] 더 찾았습니다.`, extra);
-      else if (stage.eggs && stage.bones.keep > 0) row(`알을 ${b.lost}개 빼앗겨 [더 찾은 뼈는] 없습니다.`, 0);
-      if (stage.gift === 'hen') row('족제비가 숨겨 둔 [암탉의 알을] 되찾았습니다. [닭장에서 깨울 수 있습니다.]', 0);
-    } else row('다시 이겨서 [뼈 1개를] 찾았습니다.', 1);
+      if (stage.eggs && extra > 0) row(b.lost === 0 ? `알을 하나도 빼앗기지 않아서 [뼈 ${extra}개를] 더 찾았어요.` : `알을 ${b.lost}개만 빼앗겨서 [뼈 ${extra}개를] 더 찾았어요.`, extra);
+      else if (stage.eggs && stage.bones.keep > 0) row(`알을 ${b.lost}개나 빼앗겨서 [더 찾은 뼈는] 없어요.`, 0);
+      if (stage.gift === 'hen') row('족제비가 숨겨 둔 [암탉의 알을] 되찾았어요. [닭장에서 깨울 수 있답니다.]', 0);
+    } else row('또 이겨서 [뼈 1개를] 찾았어요.', 1);
     sound.play('bone');
-    showSheet('족제비 굴을 무너뜨렸습니다', [list, index === STAGES.length - 1 && first ? words('p', 'note', '여기까지가 지금 만들어 둔 세 판입니다. [더 깊은 굴은] 아직 없습니다.') : null],
+    showSheet('족제비 굴이 와르르 무너졌어요!', [list, index === STAGES.length - 1 && first ? words('p', 'note', '여기까지가 지금 만들어 둔 세 판이에요. [더 깊은 굴은] 아직 없답니다.') : null],
       [button('primary', '닭장에서 뼈 쓰기', () => leave('shop')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
   }
 
   function showLose() {
-    const tip = b.dug < 45 ? '지렁이 밭에 서 있던 시간이 짧았습니다. 모이가 모자라면 [닭을 보낼 수 없습니다.]'
-      : stage.eggs && b.woken < 3 ? '쓰러진 닭의 알을 거의 깨우지 못했습니다. [알 가까이에서 울면] 꼬리를 단 닭이 깨어납니다.'
-        : '족제비 떼가 더 셌습니다. 이긴 판을 다시 이기면 뼈를 하나씩 더 찾을 수 있고, 그 뼈로 [닭을 더 키울 수 있습니다.]';
-    showSheet('닭장이 무너졌습니다', [words('p', 'note', tip)], [button('primary', '다시 싸우기', () => leave('again')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
+    const tip = b.dug < 45 ? '지렁이 밭에 서 있던 시간이 짧았어요. 모이가 모자라면 [닭을 보낼 수 없답니다.]'
+      : stage.eggs && b.woken < 3 ? '쓰러진 닭의 알을 거의 깨우지 못했어요. [알 가까이에서 울면] 꼬리를 단 닭이 깨어난답니다.'
+        : '족제비 떼가 더 셌어요. 이긴 판을 다시 이기면 뼈를 하나씩 더 찾을 수 있고, 그 뼈로 [닭을 더 키울 수 있답니다.]';
+    showSheet('저런, 닭장이 무너졌어요', [words('p', 'note', tip)], [button('primary', '다시 싸우기', () => leave('again')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
   }
 
   raf = requestAnimationFrame(tick);

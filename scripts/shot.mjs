@@ -29,7 +29,7 @@ const tapWorld = async (p, fx, fy) => {
 const touchPlay = async (p) => {
   await fight(p, 2900);
   await tapWorld(p, 0.5, 0.7);   // 판을 시작하면 첫 지렁이 밭이 화면 가운데에 온다
-  await hintHas(p, '모이가 모이면');
+  await hintHas(p, '모이가 모였으면');
   await p.locator('.bird').first().tap(); await p.waitForTimeout(1200); await p.locator('.bird').first().tap();
   await hintHas(p, '오른쪽 끝의');
   const before = await p.evaluate(() => document.querySelector('.mv-r')?.classList.contains('held'));
@@ -47,7 +47,20 @@ const SCENES = [
   { name: 'intro-wide', size: 'wide', run: async () => {} },
   { name: 'intro-tiny', size: 'tiny', run: async () => {} },
   { name: 'map-wide', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async () => {} },
-  { name: 'map-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { await p.locator('.room.deep').tap(); await p.waitForTimeout(300); } },
+  // 끌어서 옆의 굴로 넘긴다. 못 가는 굴은 보기만 하고, 되찾은 굴로 돌아가면 수탉이 달려간다
+  { name: 'map-swipe', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async (p) => {
+    /** @param {number} from @param {number} to */
+    const drag = async (from, to) => {
+      const b = await p.locator('.map-view').boundingBox(); if (!b) throw new Error('지도가 안 보임');
+      const y = b.y + b.height * 0.45;
+      await p.mouse.move(b.x + b.width * from, y); await p.mouse.down(); await p.mouse.move(b.x + b.width * to, y, { steps: 6 }); await p.mouse.up();
+    };
+    await drag(0.7, 0.3); await p.waitForTimeout(600);
+    if ((await p.locator('.brief h2').textContent()) !== '지렁이 굴') throw new Error('끌어서 다음 굴로 넘어가지 않음');
+    await drag(0.3, 0.7); await p.waitForTimeout(500); await drag(0.3, 0.7); await p.waitForTimeout(430);
+    if ((await p.locator('.brief h2').textContent()) !== '농장 마당') throw new Error('끌어서 앞의 굴로 돌아가지 않음');
+  } },
+  { name: 'map-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { for (let i = 0; i < 3; i++) { await p.locator('.turn.next').tap(); await p.waitForTimeout(250); } await p.waitForTimeout(700); if ((await p.locator('.brief h2').textContent()) !== '더 깊은 굴') throw new Error('단추로 맨 끝 굴까지 넘어가지 않음'); } },
   { name: 'map-desk', size: 'desk', save: { wins: { yard: true, mouth: true }, bones: 5, owned: { chickTail: true }, seen: { intro: true } }, run: async () => {} },
   { name: 'map-tall', size: 'tall', save: { wins: { yard: true, mouth: true, worms: true }, bones: 9, owned: { chickTail: true, hen: true }, seen: { intro: true } }, run: async () => {} },
   { name: 'shop-wide', size: 'wide', save: { wins: { yard: true, mouth: true }, bones: 4, owned: { chickTail: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); } },
@@ -63,7 +76,7 @@ const SCENES = [
   { name: 'play-keys', size: 'desk', save: { seen: { intro: true } }, run: async (p) => {
     await fight(p, 2900);
     await p.keyboard.down('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.up('ArrowRight');
-    await hintHas(p, '모이가 모이면');                       // 지렁이 밭에 서서 캤다
+    await hintHas(p, '모이가 모였으면');                       // 지렁이 밭에 서서 캤다
     await p.keyboard.press('Digit1'); await p.waitForTimeout(1200); await p.keyboard.press('Digit1');
     await hintHas(p, '오른쪽 끝의');                         // 병아리 두 마리를 보냈다
     await p.keyboard.press('Escape'); await p.waitForSelector('.battle .panel');   // 멈춤
@@ -103,7 +116,7 @@ const SCENES = [
 
 /** 화면에 보이는 글씨 상자들이 서로 겹치거나 게임 상자 밖으로 나갔는지 잰다 */
 const measure = () => {
-  const sel = '.bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .room, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
+  const sel = '.bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .turn, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
   const sheetOpen = !!document.querySelector('.sheet:not([hidden])');
   /** @type {{ e: Element, r: DOMRect }[]} */
   const boxes = [];
