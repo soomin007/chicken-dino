@@ -181,14 +181,19 @@ const SCENES = [
     await p.locator('.crow').tap(); await p.waitForTimeout(700);
     if (await p.$('.crow.ready')) throw new Error('울었는데 단추가 그대로임');
   } },
-  { name: 'pause-tiny', size: 'tiny', save: { seen: seenAll }, run: async (p) => { await fight(p, 2900); await p.locator('.hud .icon-btn').tap(); await p.waitForSelector('.battle .panel'); } },
+  { name: 'pause-tiny', size: 'tiny', save: { seen: seenAll }, run: async (p) => { await fight(p, 2900); await p.locator('.hud .icon-btn').tap(); await p.waitForSelector('.battle .panel'); await p.waitForTimeout(700); } },
+  // 보낼 수 있는 닭의 딱지는 서 있는 그림 두 장을 번갈아 보인다. 멈춘 그림으로는 알 수 없으니 여러 번 재서 바뀌는지 본다
+  { name: 'beat-wide', size: 'wide', save: { seen: seenAll }, run: async (p) => { await fight(p, 2900); await p.waitForSelector('.bird.ready .beat', { state: 'attached', timeout: 8000 }); const seen = new Set(); for (let i = 0; i < 8; i++) { const v = await p.evaluate(() => { const e = document.querySelector('.bird.ready .beat'); return e ? getComputedStyle(e).visibility : 'none'; }); if (!seen.has(v)) await p.locator('.slots').screenshot({ path: `${OUT}beat-wide-${v}.png` }); seen.add(v); await p.waitForTimeout(130); } if (seen.size < 2) throw new Error('보낼 수 있는 닭의 딱지가 꿈틀거리지 않습니다: ' + [...seen].join(',')); } },
+  // 아무것도 하지 않는 프로그램을 세워 져 본다
+  { name: 'lose-wide', size: 'wide', save: { wins: { yard: true }, seen: seenAll }, query: '?bot=neither&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle .sheet:not([hidden])', { timeout: 90000 }); await p.waitForTimeout(900); } },
+  { name: 'lose-tiny', size: 'tiny', save: far(4, KIT, { bones: 4 }), query: '?bot=neither&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle .sheet:not([hidden])', { timeout: 90000 }); await p.waitForTimeout(900); } },
   { name: 'win-wide', size: 'wide', save: { wins: {}, seen: seenAll }, query: '?bot=full&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle .panel', { timeout: 60000 }); await p.waitForTimeout(400); } },
   { name: 'win-phone', size: 'phone', save: { wins: { yard: true }, owned: { chickTail: true }, seen: seenAll }, query: '?bot=full&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle .panel', { timeout: 90000 }); await p.waitForTimeout(400); } },
 ];
 
 /** 화면에 보이는 글씨 상자들이 서로 겹치거나 게임 상자 밖으로 나갔는지 잰다 */
 const measure = () => {
-  const sel = '.tale, .skip, .logo, .tale-row .primary, .bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .turn, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
+  const sel = '.tale, .skip, .logo, .tale-row .primary, .bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .turn, .brief, .go, .result-title, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
   const sheetOpen = !!document.querySelector('.sheet:not([hidden])');
   /** @type {{ e: Element, r: DOMRect }[]} */
   const boxes = [];

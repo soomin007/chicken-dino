@@ -1,6 +1,6 @@
 // @ts-check
 // 싸움 규칙. 화면 없이 돌아가고, 씨앗과 입력이 같으면 늘 같은 결과가 나온다.
-import { TICK, BREEDS, FOES, WEASEL, BADGER, SNAKE, FOX, BOSS, BIN, HEN, PARTS, ROOSTER, PATCH, PATCH_R, COOP_R, DEN_R, MOST_BIRDS, REEL, modsOf } from './data.js';
+import { TICK, BREEDS, FOES, WEASEL, BADGER, SNAKE, FOX, BOSS, BIN, HEN, PARTS, ROOSTER, PATCH, PATCH_R, COOP_R, DEN_R, REEL, modsOf } from './data.js';
 import { rng } from './rng.js';
 
 /**
@@ -131,11 +131,11 @@ export function step(s, input) {
 
 /** 지금 이 닭을 보낼 수 있는가 @param {Battle} s @param {Breed} breed */
 export function canSend(s, breed) {
-  return s.mods.breeds.includes(breed) && s.waits[breed] <= 0 && s.feed >= BREEDS[breed].cost && birds(s) < MOST_BIRDS;
+  return s.mods.breeds.includes(breed) && s.waits[breed] <= 0 && s.feed >= BREEDS[breed].cost && birds(s) < s.mods.most;
 }
 
 /** 모이통을 한 번 더 키우는 데 드는 모이. 더 키울 수 없으면 0 @param {Battle} s */
-export function growCost(s) { return s.stage.grow ? BIN.cost[s.bin] ?? 0 : 0; }
+export function growCost(s) { return BIN.cost[s.bin] ?? 0; }
 
 /** 지금 모이통을 키울 수 있는가 @param {Battle} s */
 export function canGrow(s) { const c = growCost(s); return c > 0 && s.feed >= c; }

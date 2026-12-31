@@ -80,7 +80,7 @@ export function baseFiles() { return [...atlas.sheets.filter((n) => n.startsWith
 /** 어느 화면에나 나오는 단추와 팻말의 그림. style.css 가 바탕 그림으로 쓰는데, 미리 받아 두어 화면이 뜰 때 한꺼번에 보이게 한다 */
 const UI_BASE = ['go-comb-0', 'go-comb-1', 'go-milk-0', 'go-milk-1', 'go-yolk-0', 'go-yolk-1', 'btn-milk', 'board', 'logo'].map((n) => `ui/${n}.webp`);
 /** 싸움 화면의 부품 그림 */
-export const UI_BATTLE = ['arrow', 'trough', 'slot', 'plank', 'btn-comb', 'bar-0', 'bar-1', 'bar-2', 'sign', 'go-leaf-0'].map((n) => `ui/${n}.webp`);
+export const UI_BATTLE = ['arrow', 'trough', 'slot', 'plank', 'btn-comb', 'bar-0', 'bar-1', 'bar-2', 'sign'].map((n) => `ui/${n}.webp`);
 
 /** 그림 1단위의 화소 수 */
 export function px() { return atlas.px; }
@@ -212,16 +212,17 @@ export function bgOf(scene) { return atlas.bg[scene] ?? null; }
 /**
  * 단추나 가게에 넣을 작은 그림. 그림이 아직 안 왔으면 오는 대로 그린다.
  * @param {string} name @param {number} i @param {number} size 화면에서의 한 변
+ * @param {number} [like] 이 장과 같은 크기와 자리로 그린다. 한 동작의 여러 장을 번갈아 보일 때, 장마다 크기가 달라져 울렁이지 않게 한다
  */
-export function thumb(name, i, size) {
+export function thumb(name, i, size, like = i) {
   const c = document.createElement('canvas');
   const dpr = Math.min(2, window.devicePixelRatio || 1) * Math.max(1, scale());
   c.width = c.height = Math.round(size * dpr); c.style.width = c.style.height = size / 16 + 'rem'; c.className = 'thumb';
-  const f = frame(name, i);
+  const f = frame(name, i), r = frame(name, like) ?? f;
   const paint = () => {
-    const g = c.getContext('2d'); if (!f || !g) return;
+    const g = c.getContext('2d'); if (!f || !r || !g) return;
     // 발 디딘 자리를 가운데 아래에 두고 몸이 칸을 채우게 한다. 오른쪽으로 길게 드리운 그림자는 잘려도 된다
-    const k = Math.min((c.height * 0.86) / f[6], (c.width * 0.56) / (f[5] * 0.8), (c.width * 0.6) / Math.max(1, (f[3] - f[5]) * 0.7));
+    const k = Math.min((c.height * 0.86) / r[6], (c.width * 0.56) / (r[5] * 0.8), (c.width * 0.6) / Math.max(1, (r[3] - r[5]) * 0.7));
     g.clearRect(0, 0, c.width, c.height);
     draw(g, name, i, c.width * 0.54, c.height * 0.92, k);
   };

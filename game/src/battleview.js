@@ -233,7 +233,8 @@ export function createView(canvas, mini) {
       }
       if (!count(name)) name = base + 'idle';
       dx += u.state === 'coil' ? -0.25 : home || u.state === 'carry' ? -0.9 : BACK[kind];
-      if (b.over === 'win') alpha = Math.max(0, 1 - endT * 1.6);
+      // 이기면 천적들이 흩어져 사라진다. 지면 닭장이 꺼지며 이는 먼지 속으로 사라졌다가, 알을 굴리며 줄지어 다시 나온다(render 의 끝)
+      if (b.over) alpha = Math.max(0, 1 - endT * 1.6);
     }
     const X = X0 + dx * s, Y = gy + rowY(row) - dy * s;
     draw(ctx, name, i, X, Y, k, { flip, sx: hit ? 1.1 : 1, sy: hit ? 0.86 : 1, alpha, rot: tilt });
@@ -272,10 +273,11 @@ export function createView(canvas, mini) {
         return;
     }
     // 발밑의 둥근 띠로 수탉이 어디 있는지 알린다
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.globalAlpha = 0.7; oval(X, Y, 0.95 * s, 0.24 * s); ctx.stroke(); ctx.globalAlpha = 1;
+    // 발밑의 고리와 머리 위의 세모는 싸우는 동안에만 그린다. 싸움이 끝나면 움직일 수탉이 없으니 찾을 일도 없다
+    if (!b.over) { ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.globalAlpha = 0.7; oval(X, Y, 0.95 * s, 0.24 * s); ctx.stroke(); ctx.globalAlpha = 1; }
     draw(ctx, name, i, X, Y, k, { flip, sx: hit ? 1.08 : 1, sy: hit ? 0.9 : 1 });
     // 머리 위의 세모로 닭들 사이에서 수탉을 찾게 한다
-    { const f = frame(name, i), top = Y - (f ? f[6] * k : 4 * s) - 16 - Math.abs(Math.sin(clock * 3.2)) * 5, w = Math.max(9, s * 0.24);
+    if (!b.over) { const f = frame(name, i), top = Y - (f ? f[6] * k : 4 * s) - 16 - Math.abs(Math.sin(clock * 3.2)) * 5, w = Math.max(9, s * 0.24);
       ctx.beginPath(); ctx.moveTo(X, top + w * 0.9); ctx.lineTo(X - w, top - w * 0.5); ctx.lineTo(X + w, top - w * 0.5); ctx.closePath();
       ctx.fillStyle = GOLD; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke(); }
     if (r.hp < r.max - 0.5 && !b.over) {
@@ -412,7 +414,8 @@ export function createView(canvas, mini) {
     const sinkC = b.over === 'lose' ? Math.min(1, endT / 1.2) : 0, sinkD = b.over === 'win' ? Math.min(1, endT / 1.2) : 0;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, gy + 0.55 * s); ctx.clip();
     const cs = clock - coopHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - coopHit) / 0.2) : 0;
-    draw(ctx, 'coop.it', coop, sx(b.coop.x) + cs + Math.sin(clock * 60) * sinkC * 4, gy + 0.1 * s + sinkC * 6 * s, k);
+    // 닭장은 다 꺼지지 않고 반쯤 묻힌 채 기울어 남는다. 무엇이 무너졌는지 보여야 한다
+    draw(ctx, 'coop.it', coop, sx(b.coop.x) + cs + Math.sin(clock * 60) * sinkC * (1 - sinkC) * 9, gy + 0.1 * s + sinkC * 0.9 * s, k, { rot: -sinkC * 0.24 - 0.0001, lift: 0 });
     const ds = clock - denHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - denHit) / 0.2) : 0;
     draw(ctx, b.stage.scene === 'yard' ? 'den.it' : 'denIn.it', 0, sx(b.den.x) + ds + Math.sin(clock * 60) * sinkD * 4, gy + 0.1 * s + sinkD * 5 * s, k);
     ctx.restore();
@@ -434,6 +437,19 @@ export function createView(canvas, mini) {
     order.sort((p, q) => p.y - q.y);
     for (const o of order) o.fn();
 
+    // 졌을 때: 꺼진 닭장에서 족제비들이 알을 한 줄로 굴려 굴 쪽으로 달아난다. 왜 졌는지가 아니라 무엇을 잃었는지를 보여 준다
+    if (b.over === 'lose' && endT > 1) {
+      const from = b.coop.x + 1.5, go = (endT - 1) * 3.2, gap = 4.2, Y = gy + rowY(ROOSTER_ROW), kinds = b.mods.breeds;
+      for (let n = 0; n < 80; n++) {
+        const x = from + go - n * gap; if (x < from) break;
+        const X = sx(x); if (X < -260 || X > W + 260) continue;
+        const alpha = Math.min(1, (x - from) / 1.2);
+        // 싸울 때와 같이 알을 족제비 앞에 그린다
+        draw(ctx, 'weasel.0.carry', (x / STRIDE.weasel) * 8, X - 0.9 * s, Y, k, { alpha });
+        draw(ctx, `egg.${kinds[n % kinds.length]}.whole`, 0, X, Y, k * 1.3, { rot: x * 2.4 + 0.0001, lift: 15, alpha });
+      }
+    }
+
     for (const f of fx) drawFx(f, dt);
     fx = fx.filter((f) => f.t < f.life);
     if (!b.over) edges(b);
@@ -449,6 +465,8 @@ export function createView(canvas, mini) {
     setCoop(n) { coop = n; },
     /** @param {number|null} x */
     setFocus(x) { focus = x; },
+    /** 지금 화면 한가운데에 놓인 자리 */
+    cam() { return camX; },
     /** @param {number|null} x */
     /** 그림의 왼쪽 끝에서 잰 가로 자리를 세상의 자리로 바꾼다 @param {number} localX */
     worldX(localX) { return camX + (localX - W / 2) / s; },

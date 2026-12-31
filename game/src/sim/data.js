@@ -76,7 +76,7 @@ export const FOX = { eat: 2.5 };
 /** 우두머리 족제비: sack 이만큼 맞을 때마다 자루에서 알이 하나 떨어진다, guard 굴에서 이만큼 떨어진 곳까지만 나온다 */
 export const BOSS = { sack: 80, guard: 8 };
 
-/** 싸우는 중에 모이를 들여 모이통을 키운다. cost 단계마다 드는 모이, cap 늘어나는 모이통, trickle 늘어나는 저절로 차는 모이(초당) */
+/** 싸우는 중에 모이를 들여 모이통을 키운다. 어느 판에서나 할 수 있다 [사용자 2027-01-01]. cost 단계마다 드는 모이, cap 늘어나는 모이통, trickle 늘어나는 저절로 차는 모이(초당) */
 export const BIN = { cost: [40, 80], cap: 50, trickle: 1.5 };
 
 /**
@@ -94,11 +94,12 @@ export const PATCH = {
 /** 밭 한가운데에서 이만큼 안에 서 있으면 헤집는다 */
 export const PATCH_R = 1.5;
 
-/** 닭장과 굴에 닿은 것으로 치는 거리, 한 번에 내보낼 수 있는 닭의 수, 맞고 밀려나는 시간 */
+/** 닭장과 굴에 닿은 것으로 치는 거리, 맞고 밀려나는 시간 */
 export const COOP_R = 2.4;
 export const DEN_R = 1.6;
-export const MOST_BIRDS = 14;
 export const REEL = 0.25;
+/** 한 번에 싸움터에 나가 있을 수 있는 닭의 수. 닭장 가게에서 긴 횃대를 고르면 more 만큼 늘어난다 [사용자 2027-01-01: 닭 수는 판 중간이 아니라 닭장에서 뼈로 늘린다] */
+export const FLOCK = { base: 14, more: 4 };
 
 /**
  * @typedef {{ x: number, kind: keyof typeof PATCH }} PatchSpot
@@ -113,7 +114,6 @@ export const REEL = 0.25;
  * @property {number} coop        닭장의 튼튼함
  * @property {number} feed        들고 시작하는 모이
  * @property {PatchSpot[]} patches
- * @property {boolean} [grow]     싸우는 중에 모이통을 키울 수 있는가
  * @property {([number, number]|[number, number, FoeKind])[]} waves   [나오는 때(초), 마릿수, 천적]. 천적을 적지 않으면 족제비다
  * @property {{ from: number, every: number, n: number, grow: number, max: number, extra?: [FoeKind, number][] }} loop  정해 둔 무리가 끝난 뒤 되풀이해 나오는 족제비 무리. extra 는 [천적, 몇 번째 무리마다 한 마리씩 끼는가]
  * @property {{ step: number, n: number }} rally  굴이 step(0에서 1)만큼 부서질 때마다 족제비 n마리가 지키러 나온다
@@ -132,65 +132,65 @@ export const STAGES = [
     bones: { win: 3, keep: 0 }, gift: null,
   },
   {
-    id: 'mouth', name: '굴 입구', scene: 'mouth', length: 54, eggs: true, den: 900, tough: 1, coop: 260, feed: 30,
+    id: 'mouth', name: '굴 입구', scene: 'mouth', length: 54, eggs: true, den: 650, tough: 1, coop: 260, feed: 30,
     patches: [{ x: 9, kind: 'thin' }, { x: 27, kind: 'mid' }],
-    waves: [[4, 2], [12, 3], [21, 6], [33, 7]],
-    loop: { from: 46, every: 16, n: 8, grow: 1, max: 14 },
-    rally: { step: 0.1, n: 4 },
+    waves: [[5, 1], [13, 2], [22, 3], [32, 4]],
+    loop: { from: 44, every: 16, n: 5, grow: 0.5, max: 9 },
+    rally: { step: 0.1, n: 3 },
     bones: { win: 3, keep: 2 }, gift: 'hen',
   },
   {
-    id: 'worms', name: '지렁이 굴', scene: 'burrow', length: 62, eggs: true, den: 1100, tough: 1, coop: 260, feed: 30,
+    id: 'worms', name: '지렁이 굴', scene: 'burrow', length: 62, eggs: true, den: 850, tough: 0.88, coop: 260, feed: 30,
     patches: [{ x: 9, kind: 'thin' }, { x: 24, kind: 'mid' }, { x: 45, kind: 'fat' }],
-    waves: [[5, 3], [13, 4], [17, 1, 'badger'], [27, 5], [38, 6], [43, 1, 'badger']],
-    loop: { from: 52, every: 15, n: 7, grow: 1, max: 12, extra: [['badger', 2]] },
-    rally: { step: 0.1, n: 4 },
+    waves: [[5, 2], [13, 3], [18, 1, 'badger'], [28, 4], [39, 5], [45, 1, 'badger']],
+    loop: { from: 54, every: 16, n: 5, grow: 0.75, max: 10, extra: [['badger', 2]] },
+    rally: { step: 0.1, n: 3 },
     bones: { win: 3, keep: 2 }, gift: null,
   },
   {
-    id: 'snake', name: '구렁이 굴', scene: 'snake', length: 62, eggs: true, den: 1100, tough: 1, coop: 280, feed: 40,
+    id: 'snake', name: '구렁이 굴', scene: 'snake', length: 62, eggs: true, den: 900, tough: 1, coop: 280, feed: 40,
     patches: [{ x: 9, kind: 'thin' }, { x: 24, kind: 'mid' }, { x: 41, kind: 'mid' }],
-    waves: [[5, 3], [11, 1, 'snake'], [19, 5], [24, 2, 'snake'], [33, 6], [37, 2, 'snake'], [45, 2, 'snake']],
-    loop: { from: 52, every: 15, n: 8, grow: 1, max: 14, extra: [['snake', 1]] },
-    rally: { step: 0.1, n: 4 },
+    waves: [[5, 2], [12, 1, 'snake'], [20, 4], [26, 1, 'snake'], [34, 5], [40, 2, 'snake'], [48, 1, 'snake']],
+    loop: { from: 56, every: 16, n: 6, grow: 0.75, max: 11, extra: [['snake', 1]] },
+    rally: { step: 0.1, n: 3 },
     bones: { win: 3, keep: 2 }, gift: 'giant',
   },
   {
-    id: 'long', name: '긴 굴', scene: 'long', length: 84, eggs: true, grow: true, den: 1400, tough: 1, coop: 300, feed: 40,
+    id: 'long', name: '긴 굴', scene: 'long', length: 84, eggs: true, den: 1000, tough: 1, coop: 320, feed: 40,
     patches: [{ x: 9, kind: 'thin' }, { x: 24, kind: 'mid' }, { x: 44, kind: 'mid' }, { x: 64, kind: 'fat' }],
-    waves: [[5, 4], [14, 6], [20, 1, 'badger'], [28, 8], [34, 1, 'snake'], [42, 10], [48, 1, 'badger']],
-    loop: { from: 58, every: 15, n: 10, grow: 1.5, max: 20, extra: [['badger', 2], ['snake', 3]] },
-    rally: { step: 0.1, n: 5 },
+    waves: [[5, 3], [14, 4], [21, 1, 'badger'], [29, 5], [36, 1, 'snake'], [44, 6], [50, 1, 'badger']],
+    loop: { from: 60, every: 16, n: 6, grow: 0.75, max: 12, extra: [['badger', 2], ['snake', 3]] },
+    rally: { step: 0.1, n: 3 },
     bones: { win: 3, keep: 2 }, gift: null,
   },
   {
-    id: 'fox', name: '여우 굴', scene: 'fox', length: 66, eggs: true, grow: true, den: 1200, tough: 1, coop: 300, feed: 40,
+    id: 'fox', name: '여우 굴', scene: 'fox', length: 66, eggs: true, den: 900, tough: 1, coop: 320, feed: 40,
     patches: [{ x: 9, kind: 'thin' }, { x: 25, kind: 'mid' }, { x: 44, kind: 'fat' }],
-    waves: [[5, 3], [10, 1, 'fox'], [18, 4], [22, 2, 'fox'], [30, 5], [34, 2, 'fox'], [42, 3, 'fox'], [47, 1, 'badger']],
-    loop: { from: 54, every: 15, n: 7, grow: 1, max: 12, extra: [['fox', 1]] },
-    rally: { step: 0.1, n: 4 },
+    waves: [[5, 3], [12, 1, 'fox'], [20, 4], [27, 1, 'fox'], [34, 4], [40, 1, 'fox'], [47, 1, 'fox'], [53, 1, 'badger']],
+    loop: { from: 60, every: 17, n: 5, grow: 0.75, max: 10, extra: [['fox', 2]] },
+    rally: { step: 0.1, n: 3 },
     bones: { win: 3, keep: 2 }, gift: 'polish',
   },
   {
-    id: 'badger', name: '오소리 굴', scene: 'badger', length: 70, eggs: true, grow: true, den: 1400, tough: 1, coop: 320, feed: 40,
+    id: 'badger', name: '오소리 굴', scene: 'badger', length: 70, eggs: true, den: 1100, tough: 1, coop: 320, feed: 40,
     patches: [{ x: 9, kind: 'thin' }, { x: 22, kind: 'mid' }, { x: 36, kind: 'fat' }, { x: 52, kind: 'fat' }],
-    waves: [[5, 1, 'badger'], [10, 4], [18, 1, 'snake'], [24, 2, 'badger'], [30, 6], [36, 2, 'fox'], [44, 2, 'badger'], [49, 1, 'snake']],
-    loop: { from: 60, every: 16, n: 8, grow: 1, max: 14, extra: [['badger', 1], ['fox', 2], ['snake', 3]] },
+    waves: [[5, 1, 'badger'], [10, 3], [18, 1, 'snake'], [25, 2, 'badger'], [31, 5], [37, 1, 'fox'], [45, 2, 'badger'], [51, 1, 'snake']],
+    loop: { from: 62, every: 17, n: 7, grow: 0.75, max: 12, extra: [['badger', 1], ['fox', 2], ['snake', 3]] },
     rally: { step: 0.1, n: 4 },
     bones: { win: 3, keep: 2 }, gift: null,
   },
   {
-    id: 'home', name: '족제비네 집', scene: 'home', length: 74, eggs: true, grow: true, den: 1500, tough: 1, coop: 320, feed: 50,
+    id: 'home', name: '족제비네 집', scene: 'home', length: 74, eggs: true, den: 1200, tough: 1, coop: 340, feed: 50,
     patches: [{ x: 9, kind: 'thin' }, { x: 23, kind: 'mid' }, { x: 38, kind: 'fat' }, { x: 53, kind: 'mid' }],
-    waves: [[2, 1, 'boss'], [6, 4], [16, 6], [26, 8], [31, 1, 'fox'], [39, 10], [45, 1, 'badger']],
-    loop: { from: 55, every: 14, n: 10, grow: 1.5, max: 20, extra: [['fox', 2], ['badger', 3]] },
-    rally: { step: 0.1, n: 6 },
+    waves: [[2, 1, 'boss'], [8, 3], [18, 4], [28, 5], [34, 1, 'fox'], [42, 6], [48, 1, 'badger']],
+    loop: { from: 58, every: 16, n: 7, grow: 0.75, max: 13, extra: [['fox', 2], ['badger', 3]] },
+    rally: { step: 0.1, n: 4 },
     bones: { win: 4, keep: 2 }, gift: null,
   },
 ];
 
 /**
- * @typedef {'chickTail'|'run'|'fighterTail'|'hen'|'crowFar'|'henTail'|'dig'|'crowSoon'|'bin'|'trickle'|'sturdy'|'giant'|'giantTail'|'gate'|'polish'|'polishTail'} UpgradeId
+ * @typedef {'chickTail'|'run'|'fighterTail'|'hen'|'crowFar'|'henTail'|'dig'|'crowSoon'|'bin'|'trickle'|'sturdy'|'roost'|'giant'|'giantTail'|'gate'|'polish'|'polishTail'} UpgradeId
  * @typedef {Object} Upgrade
  * @property {UpgradeId} id
  * @property {'rooster'|'flock'|'coop'} group  수탉, 닭, 닭장 가운데 어디를 키우는가
@@ -211,6 +211,7 @@ export const UPGRADES = [
   { id: 'crowFar', group: 'rooster', name: '울음주머니', cost: 4, from: 2, text: '울음소리가 훨씬 [멀리 닿아요.] 뒤에서도 알을 [깨울 수 있어요.]' },
   { id: 'dig', group: 'rooster', name: '땅 파는 발톱', cost: 4, from: 3, text: '지렁이를 훨씬 [빨리 캐요.]' },
   { id: 'crowSoon', group: 'rooster', name: '긴 꽁지', cost: 4, from: 3, text: '한 번 울고 나서 숨을 고르는 [시간이 줄어들어요.]' },
+  { id: 'roost', group: 'coop', name: '긴 횃대', cost: 4, from: 2, text: '횃대가 길어져서 닭이 [네 마리 더] 싸우러 나갈 수 있어요. [열여덟 마리까지] 나가 있을 수 있답니다.' },
   { id: 'bin', group: 'coop', name: '큰 모이통', cost: 3, from: 3, text: '모이를 더 많이 [담아 둘 수 있어요.]' },
   { id: 'trickle', group: 'coop', name: '모이 주는 통', cost: 4, from: 3, text: '캐지 않아도 저절로 차는 [모이가 늘어나요.]' },
   { id: 'sturdy', group: 'coop', name: '뼈로 덧댄 닭장', cost: 3, from: 3, text: '닭장이 [더 오래 버텨요.]' },
@@ -238,6 +239,7 @@ export function modsOf(owned) {
     trickle: owned.trickle ? 3.5 : 2,     // 저절로 차는 모이(초당)
     coop: owned.sturdy ? 1.6 : 1,           // 닭장의 튼튼함
     wait: owned.gate ? 0.7 : 1,             // 닭을 다시 보낼 때까지 기다리는 시간에 곱한다
+    most: FLOCK.base + (owned.roost ? FLOCK.more : 0),   // 한 번에 나가 있을 수 있는 닭
     /** @type {Record<Breed, number>} 보낼 때의 모습. 0 닭, 1 꼬리 */
     form: { chick: owned.chickTail ? 1 : 0, fighter: owned.fighterTail ? 1 : 0, hen: owned.henTail ? 1 : 0, giant: owned.giantTail ? 1 : 0, polish: owned.polishTail ? 1 : 0 },
     breeds,

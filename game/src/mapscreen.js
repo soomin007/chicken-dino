@@ -20,7 +20,7 @@ const ROOM_TEXT = [
   '땅속으로 내려가는 길목이에요. 여기서부터는 쓰러진 닭이 [알로 남는답니다.]',
   '지렁이가 통통한 굴이에요. 그런데 지렁이를 좋아하는 [오소리도 여기 산답니다.]',
   '축축하고 이끼 낀 굴이에요. 구렁이가 닭을 칭칭 감고, [알을 꿀꺽 삼킨대요.]',
-  '끝이 안 보이는 긴 굴이에요. 싸우는 동안 [모이통을 키울 수 있답니다.]',
+  '끝이 안 보이는 긴 굴이에요. 갈 길이 머니까 [모이통부터 키워 두면] 든든하답니다.',
   '모래가 보슬보슬한 굴이에요. 날쌘 여우가 닭을 [한 입에 쓰러뜨린대요.]',
   '돌이 많은 굴이에요. 오소리네 식구가 [줄줄이 나온답니다.]',
   '알을 훔쳐 간 족제비네 집이에요. 우두머리 족제비가 [알 자루를 지고] 굴 앞을 지킨대요.',
@@ -33,6 +33,8 @@ const GROUPS = /** @type {const} */ ([['rooster', '수탉'], ['flock', '닭'], [
 /** 닭장에서 업그레이드를 나타낼 그림 @type {Record<string, string>} */
 const UP_ART = { chickTail: 'chick.1.idle', fighterTail: 'fighter.1.idle', hen: 'hen.0.idle', henTail: 'hen.1.idle', giant: 'giant.0.idle', giantTail: 'giant.1.idle', polish: 'polish.0.idle', polishTail: 'polish.1.idle',
   bin: 'worm.it', trickle: 'patch.mid.full' };
+/** 닭 여러 마리를 한 칸에 나란히 세워 나타낼 것 @type {Record<string, string[]>} */
+const UP_MANY = { roost: ['chick.0.idle', 'chick.0.idle', 'chick.0.idle'] };
 /** 닭장을 다시 열 때 보고 있던 것을 그대로 보이려고 기억해 둔다 */
 let lastUp = '';
 
@@ -379,7 +381,8 @@ export function openMap(root, o) {
     /** @param {Upgrade} u @param {number} size */
     const artOf = (u, size) => {
       // 수탉과 닭장은 그것을 골랐을 때의 생김새를 미리 보여 준다
-      const bit = ROOSTER_BIT[u.id], plank = COOP_BIT[u.id];
+      const bit = ROOSTER_BIT[u.id], plank = COOP_BIT[u.id], many = UP_MANY[u.id];
+      if (many) { const row = el('span', 'thumb-row'); row.style.setProperty('--gap', String(-size * 0.17 / 16) + 'rem'); for (const n of many) row.append(thumb(n, 0, Math.round(size * 0.46))); return row; }
       return bit ? thumb(`rooster.${mask | bit}.idle`, 0, size) : plank ? thumb('coop.it', coop | plank, size) : thumb(/** @type {string} */ (UP_ART[u.id]), 0, size);
     };
     /** @type {{ u: Upgrade, tile: HTMLButtonElement }[]} */

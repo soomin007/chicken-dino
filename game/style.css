@@ -142,17 +142,20 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .shop { width: min(100%, 47rem); gap: 0.5rem; padding: 0.3rem 0.9rem 0.4rem; border-width: 0.3rem 0.8rem; transform: none; }
 .shop-top { display: flex; align-items: center; gap: 0.8rem; }
 .shop-top .note { flex: 1; }
-.shop-main { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 1rem; }
+.shop-main { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 1rem; }
 .shop-board { display: grid; gap: 0.3rem; align-content: start; }
 .shelf { display: grid; grid-template-columns: 3.3rem minmax(0, 1fr); align-items: center; gap: 0.5rem; padding: 0.35rem 0.6rem 0.2rem 0.3rem; background: var(--board-dip); border-radius: 0.6rem; }
 .shelf h3 { font-size: 1rem; text-align: center; }
-.tiles { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
-.tile { --rise: 0.28rem; position: relative; flex: none; width: 3.9rem; height: 3.35rem; padding: 0; margin-bottom: var(--rise); display: grid; place-items: center; background: var(--paper);
+.tiles { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
+.tile { --rise: 0.28rem; position: relative; flex: none; width: 3.45rem; height: 3.35rem; padding: 0; margin-bottom: var(--rise); display: grid; place-items: center; background: var(--paper);
   border: var(--line) solid var(--ink); border-radius: var(--cut); box-shadow: 0 var(--rise) 0 calc(-1 * var(--line)) var(--paper-edge), 0 var(--rise) 0 0 var(--ink); }
 .tile:active { transform: translateY(0.18rem); box-shadow: 0 0.1rem 0 calc(-1 * var(--line)) var(--paper-edge), 0 0.1rem 0 0 var(--ink); }
 .tile.owned { background: #cfe2a6; }
 .tile.shut { background: var(--board); }
 .tile.shut .thumb { filter: brightness(0.6) saturate(0.4); }
+/* 닭 여러 마리를 한 칸에 나란히 세운 그림(횃대) */
+.thumb-row { display: flex; align-items: flex-end; }
+.thumb-row .thumb + .thumb { margin-left: var(--gap, -0.4rem); }
 .tile.picked { background: var(--yolk); }
 .tile-tag { position: absolute; right: -0.5rem; bottom: -0.3rem; box-sizing: border-box; min-width: 1.5rem; height: 1.5rem; display: flex; align-items: center; justify-content: center; padding: 0 0.35rem 0 0.1rem;
   background: var(--paper); border: 0.12rem solid var(--ink); border-radius: 0.8rem; font-size: 0.92rem; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -218,10 +221,20 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .card.gone { opacity: 0; }
 /* 싸움 중에 뜨는 팻말(멈춤, 결과): 제목은 널판 위쪽 모서리에 걸친 점토 띠에 적는다. 이기면 풀빛, 지면 볏의 빨강, 쉴 때는 노른자빛이다 */
 .battle .panel { justify-items: center; text-align: center; }
-.battle .panel h2 { --bh: 3.4rem; box-sizing: border-box; display: flex; align-items: center; height: var(--bh); margin: -2.3rem 0 0.1rem; padding: 0 0.3rem calc(var(--bh) * 0.22); font-size: 1.7rem; line-height: 1; white-space: nowrap; color: var(--ink);
-  border-style: solid; border-color: transparent; border-width: 0 calc(var(--bh) * 0.448); border-image: url(assets/ui/go-yolk-0.webp) 0 100 fill / 1 / 0 stretch; transform: rotate(-1.5deg); }
-.battle .panel h2.won { color: var(--paper); text-shadow: var(--outline); border-image-source: url(assets/ui/go-leaf-0.webp); }
-.battle .panel h2.lost { color: var(--paper); text-shadow: var(--outline); border-image-source: url(assets/ui/go-comb-0.webp); }
+/* 결과와 멈춤 화면. 이름은 판의 이름처럼 그림 위에 크게 적고 그 아래에 널판을 둔다. 전에는 긴 단추 그림 위에 적어서 누르는 단추로 보였다 [사용자 2027-01-01 지적] */
+.result { width: min(100%, 45rem); display: grid; justify-items: center; gap: 0.4rem; }
+.result-title { font-family: var(--display); font-size: 2.5rem; line-height: 1.15; white-space: nowrap; color: var(--yolk); text-shadow: var(--outline); transform: rotate(-2deg); animation: slam 0.42s cubic-bezier(0.3, 1.4, 0.5, 1); }
+/* 졌을 때는 힘이 빠진 듯 반대로 기울고, 점토 인형처럼 뚝뚝 끊기며 내려앉는다 */
+.result.sad .result-title { color: var(--paper); transform: rotate(1.5deg); animation: sag 0.6s steps(7); }
+/* 졌을 때는 이름을 위에, 널판을 아래에 두고 가운데를 비운다. 그 사이로 족제비들이 알을 굴려 달아나는 싸움터가 보인다 */
+.sheet.stage { place-items: stretch center; background: linear-gradient(rgba(24, 14, 9, 0.5), rgba(24, 14, 9, 0.1) 32%, rgba(24, 14, 9, 0.1) 54%, rgba(24, 14, 9, 0.66) 76%); }
+.result.sad { align-content: space-between; padding-top: 0.4rem; }
+.result-top { width: 100%; display: grid; justify-items: center; gap: 0.6rem; }
+.result.sad .panel { width: fit-content; max-width: min(100%, 36rem); padding: 0.1rem 0.8rem 0.25rem; }
+.result.sad .note { font-size: 1.05rem; color: var(--ink); }
+.result.sad .actions { margin: 0 0 0.3rem; }
+/* 싸움이 끝나면 단추와 막대를 치운다 */
+.battle.over .hud, .battle.over .pad { opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0s 0.3s; }
 .battle .actions { justify-content: center; }
 .battle .gains { width: 100%; }
 .battle .gains li { background: none; border: 0; transform: none; justify-content: center; font-size: 1.1rem; }
@@ -275,6 +288,12 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .bird.poor .lit { filter: saturate(0.4) brightness(0.75); }
 .bird.poor .bird-cost { color: #7d180d; }
 .bird.ready .bird-art { animation: hop 0.3s; }
+/* 지금 보낼 수 있는 닭은 서 있는 그림 두 장을 번갈아 보이며 꿈틀거린다. 못 보내는 닭은 가만히 있으니, 움직임이 곧 보낼 수 있다는 표시다.
+   늘 움직이면 싸움터에서 눈을 빼앗는다. 닭마다 박자를 어긋나게 해서 한꺼번에 깜빡이지도 않게 한다 */
+.bird-art .beat { visibility: hidden; }
+.bird.ready .dim { visibility: hidden; }
+.bird.ready .lit { animation: offbeat 0.84s step-end infinite; animation-delay: calc(var(--n) * -0.23s); }
+.bird.ready .beat { animation-name: beat; }
 .bird:active .bird-plate { background-position: 100% 0; }
 .bird:active .bird-art, .bird:active .bird-cost { translate: 0 0.24rem; }
 .bird.nope { animation: nope 0.25s; }
@@ -323,8 +342,11 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 @keyframes hop { 40% { transform: translateX(-52%) translateY(-0.4rem) scale(0.95, 1.07); } }
 @keyframes hang { 0% { transform: translateX(-50%) translateY(-9rem); } }
 @keyframes bob { 50% { transform: translateY(0.35rem); } }
+@keyframes beat { 0% { visibility: hidden; } 50% { visibility: visible; } }
+@keyframes offbeat { 0% { visibility: visible; } 50% { visibility: hidden; } }
+@keyframes sag { 0% { transform: translateY(-8rem) rotate(-7deg); } 60% { transform: translateY(0.35rem) rotate(4deg); } 80% { transform: translateY(-0.1rem) rotate(0.5deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .crow.hot, .crow.ready, .bird.ready .bird-art, .grow.ready, .bump, .bird.nope, .panel, .hint, .egg, .tale.fresh, .tale-row .late, .logo.slam { animation: none; }
+  .crow.hot, .crow.ready, .bird.ready .bird-art, .grow.ready, .bump, .bird.nope, .panel, .hint, .egg, .tale.fresh, .tale-row .late, .logo.slam, .result-title, .bird.ready .lit { animation: none; }
   .crow.hot { filter: drop-shadow(0 0 0.55rem var(--yolk)); }
   .card { transition: none; }
 }
