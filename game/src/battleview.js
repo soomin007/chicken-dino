@@ -177,13 +177,32 @@ export function createView(canvas, mini) {
     const X0 = sx(x); if (X0 < -420 || X0 > W + 420) return;
     const hit = clock - (squash.get(u.id) ?? -9) < 0.11;
     let name = '', i = 0, flip = false, dx = 0, dy = 0, alpha = Math.min(1, (clock - (born.get(u.id) ?? -9)) / 0.18);
+    /** 싸움닭의 발차기 자국이 얼마나 퍼졌는지(0에서 1). 차는 중이 아니면 -1 */
+    let kickP = -1;
+    /** 몸을 기울인 정도(라디안). 오른쪽을 보는 닭이 뒤로 젖히면 0보다 작다 */
+    let tilt = 0;
     /** @type {FoeKind|null} */ let foe = null;
     if (u.side === 'us') {
       const kind = /** @type {Breed} */ (u.kind), base = `${kind}.${u.form}.`;
       const stride = STRIDE[kind] * (u.form >= 2 ? 1.35 : 1);
       switch (u.state) {
         case 'walk': name = base + 'walk'; i = (x / stride) * 8; break;
-        case 'hit': { const p = Math.min(0.999, u.st / BREEDS[kind].hit); name = base + 'hit'; i = p * count(name); if (kind === 'chick' || kind === 'polish') dx = Math.sin(Math.PI * p) * 0.3; break; }
+        case 'hit': {
+          const p = Math.min(0.999, u.st / BREEDS[kind].hit); name = base + 'hit'; i = p * count(name);
+          if (kind === 'chick' || kind === 'polish') dx = Math.sin(Math.PI * p) * 0.3;
+          else if (kind === 'fighter') {
+            // 싸움닭은 움츠렸다가 뛰어올라 발로 차고 내려앉는다. 제자리에서 다리만 들면 무리 속에서 안 보인다 [사용자 2026-12-31 지적]
+            // 규칙에서는 0.45에 맞는다. 다리를 가장 크게 뻗은 그림이 그 순간에 오도록 그림의 차례를 다시 나눈다
+            const n = count(name);
+            i = p < 0.3 ? 0 : p < 0.4 ? 1 : p < 0.62 ? 2 : n <= 4 ? 3 : 3 + Math.min(n - 3.001, ((p - 0.62) / 0.38) * (n - 3));
+            dx = p < 0.3 ? -0.2 * (p / 0.3) : p < 0.45 ? -0.2 + 0.85 * ((p - 0.3) / 0.15) : 0.65 * (1 - Math.max(0, (p - 0.55) / 0.45));
+            dy = p >= 0.3 && p < 0.62 ? Math.sin(((p - 0.3) / 0.32) * Math.PI) * 0.6 : 0;
+            // 뛰어오르며 몸을 뒤로 젖혀 발이 먼저 나가게 한다. 발을 앞세운 옆모습이라야 차는 것으로 보인다
+            tilt = p < 0.3 ? 0.1 * (p / 0.3) : p < 0.45 ? 0.1 - 0.65 * ((p - 0.3) / 0.15) : p < 0.56 ? -0.55 : -0.55 * Math.max(0, 1 - (p - 0.56) / 0.2);
+            if (p >= 0.42 && p < 0.66) kickP = (p - 0.42) / 0.24;
+          }
+          break;
+        }
         case 'reel': name = base + 'hurt'; dy = arc(u); break;
         // 구렁이에게 감겨 바들바들 떤다
         case 'held': name = base + 'hurt'; dx = Math.sin(clock * 38) * 0.05; break;
@@ -217,7 +236,14 @@ export function createView(canvas, mini) {
       if (b.over === 'win') alpha = Math.max(0, 1 - endT * 1.6);
     }
     const X = X0 + dx * s, Y = gy + rowY(row) - dy * s;
-    draw(ctx, name, i, X, Y, k, { flip, sx: hit ? 1.1 : 1, sy: hit ? 0.86 : 1, alpha });
+    draw(ctx, name, i, X, Y, k, { flip, sx: hit ? 1.1 : 1, sy: hit ? 0.86 : 1, alpha, rot: tilt });
+    // 발차기 자국: 차는 순간 발끝 앞에 초승달 모양으로 번쩍였다가 퍼지며 사라진다. 먹빛 테를 둘러 어느 배경에서도 보인다
+    if (kickP >= 0) {
+      const R = (0.7 + 0.45 * kickP) * s, cx = X + 0.2 * s, cy = Y - 0.25 * s;
+      ctx.lineCap = 'round'; ctx.globalAlpha = alpha * (1 - kickP * kickP);
+      for (const [w, c] of /** @type {[number, string][]} */ ([[0.3, '#2c1a10'], [0.18, '#fff6c9']])) { ctx.strokeStyle = c; ctx.lineWidth = w * s * (1 - 0.4 * kickP); ctx.beginPath(); ctx.arc(cx, cy, R, -0.42 * Math.PI, 0.22 * Math.PI); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    }
     const fr = frame(name, i), top = Y - (fr ? fr[6] * k : 2 * s);
     // 어지러운 폴리시의 머리 위로 별이 돈다
     if (u.state === 'dizzy') for (let n = 0; n < 3; n++) {
