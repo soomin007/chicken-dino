@@ -39,6 +39,7 @@ uniform float uSick;      // 갈고리발톱
 uniform float uClaw;      // 앞발톱 길이
 uniform vec4 uPouch;      // 부푼 울음주머니
 uniform vec2 uCrest;      // 볏의 납작함, 뒤로 누운 정도
+uniform vec4 uPom; uniform vec3 cPom;   // 머리에 인 깃털 뭉치: 크기, 앞뒤 자리, 높이
 uniform vec3 uGround, uWall;
 uniform vec3 uP[8];       // 물건마다 쓰는 색
 
@@ -263,6 +264,13 @@ vec2 creature(vec3 p){
     float pc = ell(p - uPouch.xyz, uPouch.w * vec3(0.92, 1.12, 0.98));
     res = un(res, vec2(pc, 2.0));
   }
+  // 머리에 인 깃털 뭉치: 작은 공 여럿을 뭉쳐 눈 위까지 덮는다
+  if (uPom.x > 0.02){
+    float S = uPom.x; vec3 v = h - vec3(uPom.y, R * uPom.z, 0.0);
+    float pm = length(v) - S * 0.78;
+    for (int j = 0; j < 8; j++){ float f = float(j); float a = f * 0.785 + 0.3; vec3 o = vec3(cos(a) * 0.58, 0.10 + 0.30 * sin(f * 2.4), sin(a) * 0.58) * S; pm = smin(pm, length(v - o) - S * 0.46, 0.08 * S); }
+    res = un(res, vec2(pm, 15.0));
+  }
   // 눈
   {
     vec3 v = h; v.z = abs(v.z); float r = uEye.x;
@@ -284,11 +292,16 @@ vec2 creature(vec3 p){
 vec3 toBody(vec3 p){ p.xz = rot(uYaw) * p.xz; return p; }
 
 #if KIND == 1
-uniform vec4 uW[12];      // 족제비: 엉덩이, 허리, 어깨, 머리, 코끝, 꼬리 셋, 다리 끝 넷
+uniform vec4 uW[12];      // 네발 천적: 엉덩이, 허리, 어깨, 머리, 코끝, 꼬리 셋, 다리 끝 넷
 uniform vec3 uFur, uCream, uMask;
 uniform float uGape;
+uniform vec4 uShape;      // 귀 크기, 귀 길이, 주둥이 길이, 무늬(0 족제비, 1 오소리, 2 여우)
+uniform vec4 uLook2;      // 주둥이 굵기, 눈 크기, 눈꼬리
+uniform float uBig;       // 몸 전체의 크기
+uniform vec4 uBag; uniform vec3 uBagC;   // 등에 진 자루
 vec2 thing(vec3 p){
-  vec4 hip = uW[0], mid = uW[1], sho = uW[2], hd = uW[3], ns = uW[4];
+  p /= uBig;
+  vec4 hip = uW[0], mid = uW[1], sho = uW[2], hd = uW[3];
   float body = smin(cone(p, hip, mid), cone(p, mid, sho), 0.20);
   float tail = smin(cone(p, vec4(hip.xyz + vec3(-hip.w * 0.55, 0.02, 0.0), hip.w * 0.42), uW[5]), smin(cone(p, uW[5], uW[6]), cone(p, uW[6], uW[7]), 0.10), 0.12);
   float head = ell(p - hd.xyz, vec3(hd.w * 1.16, hd.w * 0.96, hd.w * 0.98));
@@ -302,25 +315,42 @@ vec2 thing(vec3 p){
     body = smin(body, lg, 0.08);
   }
   vec2 res = vec2(body, 1.0);
-  // 주둥이: 크림색 덩어리 둘과 코
-  vec3 u = p - hd.xyz; float R = hd.w;
-  float muz = ell(vec3(u.x - R * 0.92, u.y + R * 0.20, abs(u.z) - R * 0.20), vec3(R * 0.52, R * 0.30, R * 0.34));
+  // 주둥이: 크림색 덩어리 둘과 코. 주둥이가 길면 턱과 이와 코가 함께 앞으로 나간다
+  vec3 u = p - hd.xyz; float R = hd.w; float ml = (uShape.z - 1.0) * R * 1.04, mw = uLook2.x;
+  float muz = ell(vec3(u.x - R * 0.92 - ml * 0.5, u.y + R * 0.20, abs(u.z) - R * 0.20 * mw), vec3(R * 0.52 + ml * 0.5, R * 0.30, R * 0.34 * mw));
   vec3 lj = u - vec3(R * 0.62, -R * 0.46, 0.0); lj.xy = rot(-uGape) * lj.xy;
-  float jaw = cone(lj, vec4(0.0, 0.0, 0.0, R * 0.26), vec4(R * 0.62, 0.0, 0.0, R * 0.17));
+  float jaw = cone(lj, vec4(0.0, 0.0, 0.0, R * 0.26 * mw), vec4(R * 0.62 + ml, 0.0, 0.0, R * 0.17 * mw));
   res = un(res, vec2(smin(muz, jaw, 0.03), 7.0));
-  if (uGape > 0.12) res = un(res, vec2(ell(u - vec3(R * 0.86, -R * 0.42, 0.0), vec3(R * 0.42, R * 0.20, R * 0.26)), 11.0));
-  vec3 tt = vec3(u.x - R * 1.26, u.y + R * 0.46, abs(u.z) - R * 0.12);
+  if (uGape > 0.12) res = un(res, vec2(ell(u - vec3(R * 0.86 + ml * 0.5, -R * 0.42, 0.0), vec3(R * 0.42 + ml * 0.5, R * 0.20, R * 0.26 * mw)), 11.0));
+  vec3 tt = vec3(u.x - R * 1.26 - ml, u.y + R * 0.46, abs(u.z) - R * 0.12 * mw);
   res = un(res, vec2(cone(tt, vec4(0.0, 0.03, 0.0, R * 0.085), vec4(0.0, -R * 0.20, 0.0, R * 0.030)), 6.0));
-  res = un(res, vec2(ell(u - vec3(R * 1.42, R * 0.00, 0.0), vec3(R * 0.17, R * 0.14, R * 0.20)), 5.0));
-  // 귀
-  vec3 e = vec3(u.x + R * 0.36, u.y - R * 0.86, abs(u.z) - R * 0.62); e.yz = rot(0.35) * e.yz;
-  float ear = max(ell(e, vec3(R * 0.20, R * 0.36, R * 0.30)), -(ell(e - vec3(R * 0.17, R * 0.02, 0.0), vec3(R * 0.16, R * 0.25, R * 0.20))));
-  res = un(res, vec2(ear, 1.0));
+  res = un(res, vec2(ell(u - vec3(R * 1.42 + ml, R * 0.00, 0.0), vec3(R * 0.17, R * 0.14, R * 0.20)), 5.0));
+  // 귀: 길쭉한 귀는 끝이 뾰족하다
+  float es = uShape.x, et = uShape.y;
+  vec3 e = vec3(u.x + R * 0.36, u.y - R * (0.86 + 0.30 * (es * et - 1.0)), abs(u.z) - R * 0.62); e.yz = rot(0.35) * e.yz;
+  vec3 er = vec3(R * 0.20 * es, R * 0.36 * es * et, R * 0.30 * es);
+  float tp = 1.0 + (et - 1.0) * 0.8 * clamp(e.y / er.y, -1.0, 1.0); vec3 e2 = vec3(e.x * tp, e.y, e.z * tp);
+  float ear = max(ell(e2, er), -(ell(e2 - vec3(er.x * 0.85, R * 0.02, 0.0), vec3(er.x * 0.80, er.y * 0.70, er.z * 0.667)))) / max(1.0, 1.0 + (et - 1.0) * 0.8);
+  res = un(res, vec2(ear, 14.0));
   // 눈
-  vec3 c = vec3(R * 0.52, R * 0.36, R * 0.60); vec3 v = vec3(u.xy, abs(u.z)) - c; float r = R * 0.29;
+  vec3 c = vec3(R * 0.52, R * 0.36, R * 0.60); vec3 v = vec3(u.xy, abs(u.z)) - c; float r = R * 0.29 * uLook2.y;
   res = un(res, vec2(length(v) - r, 4.0));
   vec3 g = normalize(vec3(0.55, -0.08, 0.82)); res = un(res, vec2(ell(v - g * r * 0.90, vec3(r * 0.46, r * 0.46, r * 0.26)), 5.0));
-  vec3 l = v; l.xy = rot(-0.38) * l.xy; res = un(res, vec2(max(length(v) - r * 1.18, -(l.y - r * 0.30)) - 0.006, 13.0));
+  vec3 l = v; l.xy = rot(-uLook2.z) * l.xy; res = un(res, vec2(max(length(v) - r * 1.18, -(l.y - r * 0.30)) - 0.006, 13.0));
+  // 등에 진 자루: 속에 든 알들이 불룩불룩 비치고, 주둥이는 끈으로 묶었다
+  if (uBag.w > 0.01){
+    vec3 q = p - uBag.xyz; float S = uBag.w;
+    float bag = ell(q, vec3(S * 1.05, S * 0.95, S * 0.90));
+    bag = smin(bag, length(q - vec3(S * 0.55, S * 0.25, S * 0.35)) - S * 0.42, 0.10);
+    bag = smin(bag, length(q - vec3(-S * 0.55, S * 0.10, -S * 0.20)) - S * 0.45, 0.10);
+    bag = smin(bag, length(q - vec3(0.0, -S * 0.20, S * 0.50)) - S * 0.44, 0.10);
+    vec3 k = q - vec3(-S * 0.10, S * 0.95, 0.0);
+    bag = smin(bag, cone(k, vec4(0.0, -S * 0.10, 0.0, S * 0.20), vec4(S * 0.05, S * 0.22, 0.0, S * 0.10)), 0.06);
+    bag = smin(bag, cone(k, vec4(S * 0.05, S * 0.22, 0.0, S * 0.10), vec4(-S * 0.12, S * 0.42, 0.0, S * 0.19)), 0.03);
+    res = un(res, vec2(bag, 15.0));
+    res = un(res, vec2(length(vec2(length(k.xz - vec2(S * 0.03, 0.0)) - S * 0.115, k.y - S * 0.20)) - S * 0.035, 13.0));
+  }
+  res.x *= uBig;
   return res;
 }
 #elif KIND == 2
@@ -414,29 +444,29 @@ vec2 thing(vec3 p){
   return res;
 }
 #elif KIND == 7
-// 굴속: 흙바닥, 울퉁불퉁한 뒷벽, 낮은 천장, 박힌 돌, 늘어진 뿌리. uVar 1 이면 왼쪽 끝이 바깥으로 열려 있고, 2 면 벽에서 지렁이가 나온다
-uniform float uVar, uLen;
+// 굴속: 흙바닥, 울퉁불퉁한 뒷벽, 낮은 천장, 박힌 돌, 늘어진 뿌리. uVar 1 이면 왼쪽 끝이 바깥으로 열려 있고, 2 면 벽에서 지렁이가 나오고, 3 이면 지렁이가 없다
+uniform float uVar, uLen, uSeed;
 float outside(float x){ return uVar < 1.5 ? smoothstep(-uLen * 0.5 + 15.0, -uLen * 0.5 + 8.0, x) : 0.0; }
 float hill(vec3 p, float z, float base, float amp, float fq, float ph){ float h = base + amp * (sin(p.x * fq + ph) + 0.5 * sin(p.x * fq * 2.3 + ph * 1.7)); vec3 q = vec3(p.x, p.y - h, p.z - z); return smin(max(q.y, abs(q.z) - 0.55), length(vec2(max(q.y + 0.3, 0.0), q.z)) - 0.55, 0.3) * 0.62; }
-float roofY(float x){ return 6.5 + 0.45 * sin(x * 0.37) + 0.25 * sin(x * 0.91 + 1.3) + outside(x) * 10.0; }
+float roofY(float x){ return 6.5 + 0.45 * sin(x * 0.37 + uSeed * 1.7) + 0.25 * sin(x * 0.91 + 1.3 + uSeed * 2.9) + outside(x) * 10.0; }
 vec2 thing(vec3 p){
   float op = outside(p.x);
-  float n = (vnoise(p * 0.55) - 0.5) * 0.9 + (vnoise(p * 1.7 + 7.0) - 0.5) * 0.3;
+  float n = (vnoise(p * 0.55 + uSeed * 3.1) - 0.5) * 0.9 + (vnoise(p * 1.7 + 7.0) - 0.5) * 0.3;
   float back = p.z + 2.7 + n * 0.8 + op * 15.0;
   float top = max(roofY(p.x) - p.y + n * 0.5, p.z - 1.2);
   vec2 res = vec2(smin(back, top, 1.1) * 0.7, 1.0);
   if (uVar < 1.5){ res = un(res, vec2(hill(p, -5.2, 2.2, 0.55, 0.32, 0.6), 7.0)); res = un(res, vec2(hill(p, -8.0, 4.2, 0.85, 0.22, 2.4), 6.0)); }
   // 벽에 박힌 돌
-  { float id = floor(p.x / 2.6); float h1 = hash3(vec3(id, 3.0, 1.0)), h2 = hash3(vec3(id, 5.0, 2.0)); if (h1 > 0.3){ vec3 o = vec3((id + 0.5) * 2.6 + (h2 - 0.5) * 1.0, 0.9 + h1 * 4.2, -2.55 + (h2 - 0.5) * 0.3 - op * 15.0); float r = 0.30 + 0.34 * h2; res = un(res, vec2(ell(p - o, vec3(r * 1.3, r * 0.85, r)) * 0.8, 2.0)); } }
+  { float id = floor(p.x / 2.6); float h1 = hash3(vec3(id + uSeed * 13.0, 3.0, 1.0)), h2 = hash3(vec3(id + uSeed * 13.0, 5.0, 2.0)); if (h1 > 0.3){ vec3 o = vec3((id + 0.5) * 2.6 + (h2 - 0.5) * 1.0, 0.9 + h1 * 4.2, -2.55 + (h2 - 0.5) * 0.3 - op * 15.0); float r = 0.30 + 0.34 * h2; res = un(res, vec2(ell(p - o, vec3(r * 1.3, r * 0.85, r)) * 0.8, 2.0)); } }
   // 바닥에 구르는 돌
-  { float id = floor(p.x / 1.9 + 0.3); float h1 = hash3(vec3(id, 8.0, 4.0)); if (h1 > 0.55){ vec3 o = vec3((id + 0.2) * 1.9, 0.02, (h1 > 0.78 ? 2.6 : -1.9) + (h1 - 0.7) * 1.2); float r = 0.14 + 0.2 * hash3(vec3(id, 1.0, 6.0)); res = un(res, vec2(ell(p - o, vec3(r * 1.3, r * 0.8, r)) * 0.8, 2.0)); } }
+  { float id = floor(p.x / 1.9 + 0.3); float h1 = hash3(vec3(id + uSeed * 13.0, 8.0, 4.0)); if (h1 > 0.55){ vec3 o = vec3((id + 0.2) * 1.9, 0.02, (h1 > 0.78 ? 2.6 : -1.9) + (h1 - 0.7) * 1.2); float r = 0.14 + 0.2 * hash3(vec3(id + uSeed * 13.0, 1.0, 6.0)); res = un(res, vec2(ell(p - o, vec3(r * 1.3, r * 0.8, r)) * 0.8, 2.0)); } }
   // 천장에서 늘어진 뿌리
-  { float id = floor(p.x / 3.3); float h1 = hash3(vec3(id, 2.0, 9.0)), h2 = hash3(vec3(id, 6.0, 3.0)); float x0 = (id + 0.5) * 3.3 + (h1 - 0.5) * 1.6; float ry = roofY(x0);
+  { float id = floor(p.x / 3.3); float h1 = hash3(vec3(id + uSeed * 13.0, 2.0, 9.0)), h2 = hash3(vec3(id + uSeed * 13.0, 6.0, 3.0)); float x0 = (id + 0.5) * 3.3 + (h1 - 0.5) * 1.6; float ry = roofY(x0);
     if (ry < 9.0){ float z0 = -1.9 + h2 * 2.4; float len = 1.1 + 2.0 * h2; vec3 a = vec3(x0, ry + 0.5, z0), m = vec3(x0 + (h1 - 0.5) * 0.7, ry - len * 0.55, z0 + 0.1), e = vec3(x0 + (h2 - 0.5) * 1.1, ry - len, z0 + 0.25);
       float rt = smin(cone(p, vec4(a, 0.16), vec4(m, 0.09)), cone(p, vec4(m, 0.09), vec4(e, 0.03)), 0.06);
       rt = min(rt, cone(p, vec4(m, 0.06), vec4(m + vec3((h2 - 0.5) * 1.3, -0.55, 0.15), 0.02))); res = un(res, vec2(rt * 0.8, 3.0)); } }
   // 벽에서 고개를 내민 지렁이
-  if (uVar > 1.5){ float id = floor(p.x / 4.7 + 0.4); float h1 = hash3(vec3(id, 4.0, 7.0)), h2 = hash3(vec3(id, 9.0, 5.0)); vec3 o = vec3((id + 0.1) * 4.7 + h1, 1.4 + h2 * 2.4, -2.45);
+  if (uVar > 1.5 && uVar < 2.5){ float id = floor(p.x / 4.7 + 0.4); float h1 = hash3(vec3(id + uSeed * 13.0, 4.0, 7.0)), h2 = hash3(vec3(id + uSeed * 13.0, 9.0, 5.0)); vec3 o = vec3((id + 0.1) * 4.7 + h1, 1.4 + h2 * 2.4, -2.45);
     vec3 k = o + vec3(0.1, 0.25, 0.55), e = o + vec3(0.28 + (h1 - 0.5) * 0.5, -0.12, 0.85); res = un(res, vec2(smin(cone(p, vec4(o, 0.17), vec4(k, 0.16)), cone(p, vec4(k, 0.16), vec4(e, 0.12)), 0.08) * 0.8, 13.0)); }
   return res;
 }
@@ -465,6 +495,33 @@ vec2 thing(vec3 p){
   for (int i = 1; i <= 6; i++){ float s = float(i) / 6.0; vec3 b = vec3(-0.7 + 1.4 * s, 0.22 + 0.22 * sin(s * 6.283) + 0.3 * s * s, 0.12 * sin(s * 9.0)); d = smin(d, cone(p, vec4(a, 0.15), vec4(b, 0.15 - 0.03 * s)), 0.05); a = b; }
   return vec2(d, 13.0);
 }
+#elif KIND == 10
+// 구렁이: 몸을 따라가는 점 스물넷을 이어 빚는다. 마지막 점에 머리가 달린다
+uniform vec4 uS[24];
+uniform vec4 uHeadS;      // 머리의 각도, 입 벌림, 혀 길이, 머리 크기
+vec2 thing(vec3 p){
+  float body = 1e3;
+  for (int i = ZERO; i < 23; i++) body = smin(body, cone(p, uS[i], uS[i + 1]), 0.05);
+  float R = uHeadS.w; vec3 u = p - uS[23].xyz; u.xy = rot(uHeadS.x) * u.xy;
+  float head = ell(u - vec3(R * 0.55, R * 0.05, 0.0), vec3(R * 1.30, R * 0.74, R * 1.02));
+  vec2 res = vec2(smin(body, head, 0.10), 1.0);
+  // 아래턱과 입속, 송곳니
+  vec3 lj = u - vec3(-R * 0.10, -R * 0.30, 0.0); lj.xy = rot(-uHeadS.y) * lj.xy;
+  res = un(res, vec2(ell(lj - vec3(R * 0.80, -R * 0.02, 0.0), vec3(R * 0.98, R * 0.26, R * 0.86)), 3.0));
+  if (uHeadS.y > 0.15) res = un(res, vec2(ell(u - vec3(R * 0.75, -R * 0.34, 0.0), vec3(R * 0.85, R * 0.20, R * 0.72)), 11.0));
+  if (uHeadS.y > 0.30){ vec3 tt = vec3(u.x - R * 1.45, u.y + R * 0.50, abs(u.z) - R * 0.38); res = un(res, vec2(cone(tt, vec4(0.0, 0.04, 0.0, R * 0.09), vec4(0.0, -R * 0.34, 0.0, R * 0.025)), 6.0)); }
+  // 끝이 갈라진 혀
+  if (uHeadS.z > 0.01){ float L = uHeadS.z * R * 1.6; vec3 t0 = vec3(R * 1.65, -R * 0.42, 0.0), t1 = t0 + vec3(L, -L * 0.12, 0.0);
+    float tg = cone(u, vec4(t0, R * 0.13), vec4(t1, R * 0.11)); vec3 uu = vec3(u.xy, abs(u.z));
+    tg = min(tg, cone(uu, vec4(t1, R * 0.10), vec4(t1 + vec3(L * 0.5, L * 0.08, L * 0.34), R * 0.055)));
+    res = un(res, vec2(tg, 13.0)); }
+  // 눈: 머리 위 양옆으로 불거졌고 눈동자가 세로로 길다
+  vec3 v = vec3(u.xy, abs(u.z)) - vec3(R * 0.80, R * 0.52, R * 0.66); float r = R * 0.40;
+  res = un(res, vec2(length(v) - r, 4.0));
+  vec3 g = normalize(vec3(0.50, -0.05, 0.86)); res = un(res, vec2(ell(v - g * r * 0.88, vec3(r * 0.26, r * 0.54, r * 0.24)), 5.0));
+  vec3 l = v; l.xy = rot(-0.32) * l.xy; res = un(res, vec2(max(length(v) - r * 1.16, -(l.y - r * 0.42)) - 0.006, 8.0));
+  return res;
+}
 #endif
 
 vec2 map(vec3 p){
@@ -479,6 +536,9 @@ vec2 map(vec3 p){
   vec3 bc = vec3(0.0, 1.8, 0.0), bs = vec3(3.4, 2.6, 1.8);
 #else
   vec3 bc = vec3(0.0, 1.0, 0.0), bs = vec3(3.2, 1.6, 1.1);
+#if KIND == 1
+  bc *= uBig; bs *= uBig;
+#endif
 #endif
 #endif
   vec3 bq = abs(b - bc) - bs; float bx = length(max(bq, 0.0)) + min(max(bq.x, max(bq.y, bq.z)), 0.0);
@@ -490,7 +550,7 @@ vec2 map(vec3 p){
 #else
     r = thing(b);
 #endif
-    if (r.x < 0.12 && r.y != 5.0){
+    if (r.x < 0.12 && r.y != 5.0 && !(KIND == 10 && r.y == 13.0)){
       // 손으로 주무른 울퉁불퉁함
       vec3 s = b + uBoil * 7.3;
       r.x += (vnoise(b * 2.3) - 0.5) * 0.066 + (vnoise(b * 5.2 + 3.0) - 0.5) * 0.026 + (vnoise(s * 3.1) - 0.5) * 0.020 + (vnoise(s * 8.0) - 0.5) * 0.012;
@@ -537,7 +597,7 @@ vec3 normalAt(vec3 p, float id){
     n += k * map(p + k * e).x;
   }
   n = normalize(n);
-  if (id > 0.5 && id < 15.0 && id != 5.0 && id != 9.0 && id != 10.0){
+  if (id > 0.5 && id < 16.0 && id != 5.0 && id != 9.0 && id != 10.0){
     vec3 b = toBody(p); float h = 0.004;
     float a0 = prints(b) ;
     vec3 g = vec3(prints(b + vec3(h,0,0)) - a0, prints(b + vec3(0,h,0)) - a0, prints(b + vec3(0,0,h)) - a0) / h;
@@ -553,10 +613,32 @@ vec3 normalAt(vec3 p, float id){
 vec3 albedo(vec3 p, float id, out float gloss){
   gloss = 0.32; vec3 b = toBody(p); vec3 c = cBody;
 #if KIND == 1
-  if (id == 1.0){ c = uFur; vec3 u = b - uW[3].xyz; float m = smoothstep(uW[3].w * 0.95, uW[3].w * 0.35, length((u - vec3(uW[3].w * 0.62, uW[3].w * 0.22, 0.0)) * vec3(1.0, 1.35, 0.55)));
-    c = mix(c, uMask, m); float under = smoothstep(0.02, -0.16, b.y - mix(uW[1].y, uW[2].y, clamp(b.x, 0.0, 1.0)) + 0.12) * step(b.x, uW[3].x) * step(uW[0].x - 0.1, b.x); c = mix(c, uCream, under * 0.0);
-    c = mix(c, uMask, smoothstep(uW[6].x + 0.1, uW[7].x, b.x) * 0.9); }
-  else if (id == 7.0) c = uCream; else if (id == 13.0) c = uMask;
+  b /= uBig;
+  if (id == 1.0){ c = uFur; vec3 u = b - uW[3].xyz; float R = uW[3].w;
+    if (uShape.w < 0.5){
+      // 족제비: 눈가와 꼬리 끝이 짙다
+      float m = smoothstep(R * 0.95, R * 0.35, length((u - vec3(R * 0.62, R * 0.22, 0.0)) * vec3(1.0, 1.35, 0.55)));
+      c = mix(c, uMask, m);
+      c = mix(c, uMask, smoothstep(uW[6].x + 0.1, uW[7].x, b.x) * 0.9);
+    } else if (uShape.w < 1.5){
+      // 오소리: 흰 얼굴에 코에서 눈을 지나 귀로 가는 검은 줄, 배와 다리는 검다
+      float inHead = smoothstep(R * 1.50, R * 1.20, length(u * vec3(0.85, 1.0, 1.0)));
+      c = mix(c, uCream, inHead);
+      float line = u.y - (R * 0.36 - 0.42 * (u.x - R * 0.52));
+      c = mix(c, uMask, smoothstep(R * 0.27, R * 0.17, abs(line)) * smoothstep(R * 0.20, R * 0.34, abs(u.z)) * inHead);
+      c = mix(c, uMask, smoothstep(0.36, 0.22, b.y));
+    } else {
+      // 여우: 뺨과 가슴과 꼬리 끝은 희고, 발과 귀 끝은 검다
+      float inHead = smoothstep(R * 1.50, R * 1.20, length(u));
+      c = mix(c, uCream, inHead * smoothstep(R * 0.02, -R * 0.26, u.y));
+      vec3 s = b - uW[2].xyz; float sw = uW[2].w;
+      c = mix(c, uCream, smoothstep(sw * 1.15, sw * 0.65, length((s - vec3(sw * 0.60, -sw * 0.50, 0.0)) * vec3(1.0, 0.8, 0.9))));
+      c = mix(c, uCream, smoothstep(uW[7].x + 0.60, uW[7].x + 0.28, b.x));
+      c = mix(c, uMask, smoothstep(0.44, 0.30, b.y));
+    }
+  }
+  else if (id == 14.0){ vec3 u = b - uW[3].xyz; float R = uW[3].w; c = uShape.w > 1.5 ? mix(uFur, uMask, smoothstep(R * 1.40, R * 1.80, u.y)) : uShape.w > 0.5 ? uMask : uFur; }
+  else if (id == 7.0) c = uCream; else if (id == 13.0) c = uMask; else if (id == 15.0) c = uBagC;
 #elif KIND >= 4
   c = uP[0]; gloss = 0.30;
 #if KIND == 7
@@ -565,11 +647,24 @@ vec3 albedo(vec3 p, float id, out float gloss){
 #if KIND == 5
   if (id == 1.0) c = mix(c, vec3(0.012, 0.008, 0.007), smoothstep(0.02, -0.02, denHole(b) - 0.02) * smoothstep(1.55, 0.75, b.z));
 #endif
+#if KIND == 10
+  if (id == 1.0){
+    // 가장 가까운 마디를 찾아 몸을 따라 띠를 두르고, 배는 밝게 칠한다
+    float best = 1e3, al = 0.0; vec3 pc = b;
+    for (int i = ZERO; i < 23; i++){ vec3 a = uS[i].xyz, d = uS[i + 1].xyz - a; float h = clamp(dot(b - a, d) / max(dot(d, d), 1e-5), 0.0, 1.0); vec3 q = a + d * h; float e = length(b - q) - mix(uS[i].w, uS[i + 1].w, h); if (e < best){ best = e; al = float(i) + h; pc = q; } }
+    float band = smoothstep(0.27, 0.40, abs(fract(al * 0.42) - 0.5)) * step(al, 21.5);
+    c = mix(uP[0], uP[1], band);
+    c = mix(c, uP[2], smoothstep(-0.03, -0.11, b.y - pc.y));
+  }
+#endif
   if (id == 2.0) c = uP[1]; else if (id == 3.0) c = uP[2]; else if (id == 6.0) c = uP[3]; else if (id == 7.0) c = uP[4]; else if (id == 8.0) c = uP[5]; else if (id == 13.0) c = uP[6]; else if (id == 4.0) c = uP[7]; else if (id == 11.0){ c = vec3(0.020, 0.014, 0.012); gloss = 0.05; }
 #if KIND == 7
   else if (id == 9.0){ c = mix(uGround, uP[7], outside(b.x)); gloss = 0.10; }
 #endif
   else if (id == 9.0){ c = uGround; gloss = 0.10; } else if (id == 10.0){ c = mix(uWall, uWall * vec3(0.80, 0.90, 1.0), clamp(p.y / 14.0, 0.0, 1.0)); gloss = 0.02; }
+#if KIND == 10
+  if (id == 5.0){ gloss = 0.95; return vec3(0.012, 0.011, 0.012); } if (id == 4.0){ gloss = 0.6; return c; }
+#endif
   { float m = vnoise(b * 1.3 + 4.0) * 0.6 + vnoise(b * 5.0 + 9.0) * 0.4; if (id != 10.0) c *= 0.86 + 0.26 * m; }
   return c;
 #elif KIND >= 2
@@ -582,7 +677,7 @@ vec3 albedo(vec3 p, float id, out float gloss){
   if (id != 9.0 && id != 10.0){ return c * (0.94 + 0.10 * vnoise(b * 4.0)); }
 #endif
 #if KIND == 1
-  if (id == 1.0 || id == 7.0 || id == 13.0) {} else
+  if (id == 1.0 || id == 7.0 || id == 13.0 || id == 14.0 || id == 15.0) {} else
 #endif
   if (id == 1.0){ float under = smoothstep(0.10, -0.55, (b.y - uBodyC.y) / max(uBodyR.y, 0.01)); c = mix(cBody, cBelly, under * 0.85); }
   else if (id == 13.0) c = cNeck;
@@ -596,6 +691,7 @@ vec3 albedo(vec3 p, float id, out float gloss){
   else if (id == 7.0) c = cWing;
   else if (id == 8.0) c = cFan;
   else if (id == 11.0) c = vec3(0.30, 0.035, 0.04);
+  else if (id == 15.0) c = cPom;
   else if (id == 9.0){ c = uGround; gloss = 0.05; }
   else if (id == 10.0){ c = uWall; gloss = 0.03; }
   if (id != 9.0 && id != 10.0 && id != 5.0 && id != 4.0){

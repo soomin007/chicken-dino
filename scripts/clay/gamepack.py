@@ -17,7 +17,7 @@ os.makedirs(A, exist_ok=True)
 meta = json.load(open(O + 'meta.json'))
 SIZE, TILE = 2048, 1024
 
-UNITS = ('chick', 'fighter', 'hen', 'weasel')
+UNITS = ('chick', 'fighter', 'hen', 'giant', 'polish', 'weasel', 'badger', 'snake', 'fox', 'boss')
 
 def group_of(name, f):
     part = name.split('.')

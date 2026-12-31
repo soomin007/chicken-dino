@@ -21,6 +21,10 @@ export const BREED = {
   giant: { body: [1.14, 1.00, 0.96], chest: 0.78, neck: 0.72, neckR: [0.60, 0.40], head: 0.46, beak: [0.38, 0.170, 0.09, 0.11], comb: [0.90, 5, -0.04, 0.98], crest: [1.35, 0.10], eye: [0.170, 0.38, 0.02, 0.070], eyeP: [0.34, 0.30, 0.78], wing: [1.18, -0.12, 0.05, 0.14], fan: [0.96, 1.00], ruff: [0, 0, 14], legL: 0.66, legR: 1.25, spur: 0, feet: 1.0,
     fin: { head: 1.34, neck: 0.95, snout: [1.80, 0.74], teeth: 0.060, gape: 0.26, arm: 0.86, armL: 0.86, tail: 1.0, thigh: 0.62, legL: 1.42, comb: 1.12, sick: 0, wing: 0, body: [1.02, 0.96], beak: 0, stand: 1.0 },
     color: { body: 'efe7d8', belly: 'f5f0e6', wing: 'e6dbc8', fan: 'd9cbb3', neck: 'f3ece0', leg: 'e79f35', red: 'c9302c', beak: 'eaa23a' } },
+  // 폴리시: 검은 몸에, 눈 위까지 덮는 흰 깃털 뭉치를 이고 있다. pom 은 뭉치의 크기, 앞뒤 자리, 높이(머리 반지름의 몇 배)
+  polish: { body: [0.80, 0.64, 0.60], chest: 0.50, neck: 0.66, neckR: [0.40, 0.26], head: 0.36, beak: [0.32, 0.135, 0.09, 0.10], comb: [0.0, 3, 0.0, 0.46], crest: [1.35, 0], eye: [0.12, 0.30, -0.10, 0.060], eyeP: [0.36, 0.14, 0.80], wing: [0.90, -0.08, 0.04, 0.12], fan: [1.05, 0.80], ruff: [0, 0, 12], legL: 0.74, legR: 0.95, spur: 0, feet: 0, pom: [0.46, 0.04, 0.95],
+    fin: { head: 1.05, neck: 1.0, snout: [1.75, 0.58], teeth: 0.034, gape: 0.14, arm: 0.92, armL: 1.1, tail: 1.05, thigh: 0.62, legL: 1.25, comb: 0, sick: 0.2, wing: 0, body: [1.03, 0.97], beak: 0, stand: 0.55 },
+    color: { body: '2f2e35', belly: '3f3e46', wing: '25242a', fan: '1c1b21', neck: '38373f', leg: '7d8791', red: 'c9302c', beak: 'd9d2c4', pom: 'f4efe4' } },
   // 수탉: 볏과 꽁지가 크다. 닭장 지붕에서 운다
   rooster: { body: [0.90, 0.72, 0.66], chest: 0.58, neck: 0.88, neckR: [0.46, 0.27], head: 0.38, beak: [0.36, 0.150, 0.10, 0.11], comb: [1.12, 5, -0.04, 1.10], crest: [1.35, 0.06], eye: [0.155, 0.22, -0.12, 0.068], eyeP: [0.34, 0.30, 0.78], wing: [1.0, -0.10, 0.04, 0.13], fan: [1.55, 0.95], ruff: [0.42, 0.36, 13], legL: 0.86, legR: 1.08, spur: 0.15, feet: 0,
     fin: { head: 1.12, neck: 1.05, snout: [1.7, 0.62], teeth: 0.040, gape: 0.2, arm: 0.9, armL: 1.1, tail: 1.1, thigh: 0.62, legL: 1.3, comb: 1.4, sick: 0, wing: 0.0, body: [1.05, 0.96], beak: 0, stand: 0.8 },
@@ -100,23 +104,75 @@ export function rig(breed, back, pose = {}) {
   u.uEyeP = [mix(b.eyeP[0], 0.10, ej), mix(b.eyeP[1], 0.44, ej), mix(b.eyeP[2], 0.78, ej)];
   u.uBack = [tail, legs, arms, jaw];
   const pr = is('jaw', 'b') ? hr * 0.92 * jaw * (1 + open * 0.35) : 0; u.uPouch = [u.uHead[0] + hr * 0.46, u.uHead[1] - hr * 0.86 - pr * 0.62, 0, pr];
+  u.uPom = b.pom ? [b.pom[0], b.pom[1], b.pom[2], 0] : [0, 0, 0, 0]; u.cPom = hex(b.color.pom ?? 'ffffff');
   for (const [k, v] of Object.entries({ cBody: 'body', cBelly: 'belly', cWing: 'wing', cFan: 'fan', cNeck: 'neck', cLeg: 'leg', cRed: 'red', cBeak: 'beak', cSkin: 'leg' })) u[k] = hex(b.color[v]);
   const fanL = u.uFan[2] * 1.1;
   const left = Math.min(-rx, u.uFan[0] - fanL * Math.abs(Math.cos(u.uFan[3])), u.uTail3[0] - 0.15);
   const right = Math.max(u.uHead[0] + hr + Math.max(u.uBeak[0], u.uSnout[0] * 1.12 + u.uSnout[1] * 0.5 - hr * 0.6), hand[0] + 0.25 + u.uClaw * 0.10 * A, feet[0][0] + u.uToe[0] * 1.6) + 0.06;
-  return { u, size, left, right, top: u.uHead[1] + hr * 0.7 + u.uComb[0] * 0.62 };
+  return { u, size, left, right, top: Math.max(u.uHead[1] + hr * 0.7 + u.uComb[0] * 0.62, b.pom ? u.uHead[1] + hr * b.pom[2] + b.pom[0] * 1.2 : 0) };
 }
 
-/** 족제비. 걷는 정도(step), 몸을 굽힌 정도(arch), 고개(nod: 아래로), 입(gape) */
-export function weasel({ step = null, arch = 0, nod = 0, gape = 0.05, size = 1, color = {} } = {}) {
-  const c = { fur: '80543a', cream: 'f0dfc2', mask: '41281b', ...color };
-  const w = step === null ? 0 : step * Math.PI * 2; const hop = step === null ? 0 : Math.max(0, Math.sin(w)) * 0.10; const cv = arch + (step === null ? 0 : Math.sin(w) * 0.10);
-  const hip = [-0.92, 0.66 + hop * 0.6, 0, 0.33], mid = [-0.10, 0.80 + cv * 0.9 + hop, 0, 0.285], sho = [0.68, 0.68 + hop * 0.5, 0, 0.32];
-  const hd = [1.20 - nod * 0.05, 1.10 + hop * 0.4 - nod * 0.72, 0, 0.36], ns = [1.7, 1.0, 0, 0.1];
-  const t = [[-1.45, 0.70, 0, 0.17], [-1.98, 0.86, 0, 0.185], [-2.45, 1.16, 0, 0.09]];
-  const fx = (base, ph) => { const s = step === null ? 0 : Math.sin(w + ph); const l = step === null ? 0 : Math.max(0, Math.cos(w + ph)); return [base + s * 0.26, 0.085 + l * 0.16]; };
-  const f = [[0.74, 0], [0.66, 0.6], [-0.86, Math.PI], [-0.96, Math.PI + 0.6]].map(([x, ph], i) => { const [a, y] = fx(x, ph); return [a, y, i % 2 ? -0.20 : 0.20, 0.080]; });
-  return { kind: 1, size, left: -2.6, right: 1.85, top: 1.7, u: { uW: [hip, mid, sho, hd, ns, ...t, ...f].flat(), uFur: hex(c.fur), uCream: hex(c.cream), uMask: hex(c.mask), uGape: gape } };
+/** 네발 천적의 뼈대. 자리는 [x, y, 굵기]. shape: 귀 크기, 귀 길이, 주둥이 길이, 무늬(0 족제비, 1 오소리, 2 여우).
+ * face: 주둥이 굵기, 눈 크기, 눈꼬리. big 은 몸 전체의 크기, bag 은 등에 진 자루, box 는 big 을 곱하기 전의 왼쪽, 오른쪽, 위 끝이다 */
+const BEAST = {
+  weasel: { hip: [-0.92, 0.66, 0.33], mid: [-0.10, 0.80, 0.285], sho: [0.68, 0.68, 0.32], head: [1.20, 1.10, 0.36],
+    tail: [[-1.45, 0.70, 0.17], [-1.98, 0.86, 0.185], [-2.45, 1.16, 0.09]], feet: [0.74, 0.66, -0.86, -0.96], foot: [0.080, 0.20], stride: [0.26, 0.16], hop: 0.10,
+    shape: [1, 1, 1, 0], face: [1, 1, 0.38, 0], big: 1, bag: [0, 0, 0, 0], box: [-2.6, 1.85, 1.7], color: { fur: '80543a', cream: 'f0dfc2', mask: '41281b', bag: 'cdb98f' } },
+  // 오소리: 낮고 굵은 몸, 흰 얼굴에 눈을 지나는 검은 줄
+  badger: { hip: [-0.78, 0.68, 0.50], mid: [-0.05, 0.76, 0.53], sho: [0.64, 0.68, 0.49], head: [1.20, 0.80, 0.40],
+    tail: [[-1.32, 0.62, 0.20], [-1.64, 0.66, 0.16], [-1.90, 0.76, 0.08]], feet: [0.74, 0.62, -0.68, -0.82], foot: [0.115, 0.30], stride: [0.20, 0.10], hop: 0.05,
+    shape: [0.75, 0.80, 1.22, 1], face: [1.05, 0.78, 0.30, 0], big: 1.12, bag: [0, 0, 0, 0], box: [-2.05, 2.0, 1.44], color: { fur: '8f8c88', cream: 'f1ead9', mask: '2c2827', bag: 'cdb98f' } },
+  // 여우: 긴 다리, 뾰족한 귀와 주둥이, 북슬북슬한 꼬리
+  fox: { hip: [-0.80, 1.00, 0.30], mid: [-0.05, 1.06, 0.27], sho: [0.62, 1.02, 0.31], head: [1.12, 1.50, 0.33],
+    tail: [[-1.32, 0.98, 0.25], [-1.92, 0.94, 0.34], [-2.55, 1.14, 0.13]], feet: [0.72, 0.60, -0.74, -0.88], foot: [0.070, 0.17], stride: [0.34, 0.22], hop: 0.12,
+    shape: [1.25, 1.75, 1.38, 2], face: [0.80, 0.95, 0.55, 0], big: 1.05, bag: [0, 0, 0, 0], box: [-2.75, 1.85, 2.3], color: { fur: 'd9762b', cream: 'f6ead6', mask: '35231d', bag: 'cdb98f' } },
+  // 우두머리 족제비: 훔친 알을 자루에 넣어 지고 다니는 덩치
+  boss: { hip: [-0.92, 0.72, 0.42], mid: [-0.10, 0.88, 0.37], sho: [0.68, 0.78, 0.41], head: [1.24, 1.24, 0.40],
+    tail: [[-1.50, 0.78, 0.22], [-2.02, 0.94, 0.23], [-2.48, 1.24, 0.11]], feet: [0.76, 0.66, -0.86, -0.98], foot: [0.100, 0.25], stride: [0.22, 0.13], hop: 0.07,
+    shape: [0.9, 0.85, 1.08, 0], face: [1.12, 0.85, 0.62, 0], big: 1.4, bag: [-0.30, 1.62, 0, 0.52], box: [-2.65, 1.95, 2.5], color: { fur: '5b3a29', cream: 'e4d0ae', mask: '26170f', bag: 'cdb98f' } },
+};
+/** 걷는 정도(step), 몸을 굽힌 정도(arch), 고개(nod: 아래로), 입(gape), 앞발을 든 정도(paw) */
+export function beast(kind, { step = null, arch = 0, nod = 0, gape = 0.05, paw = 0, size = 1, color = {} } = {}) {
+  const B = BEAST[kind]; const c = { ...B.color, ...color };
+  const w = step === null ? 0 : step * Math.PI * 2; const hop = step === null ? 0 : Math.max(0, Math.sin(w)) * B.hop; const cv = arch + (step === null ? 0 : Math.sin(w) * B.hop);
+  const at = ([x, y, r], dy) => [x, y + dy, 0, r];
+  const hip = at(B.hip, hop * 0.6), mid = at(B.mid, cv * 0.9 + hop), sho = at(B.sho, hop * 0.5 + paw * 0.06);
+  const hd = [B.head[0] - nod * 0.05, B.head[1] + hop * 0.4 - nod * 0.72, 0, B.head[2]], ns = [1.7, 1.0, 0, 0.1];
+  const t = B.tail.map(([x, y, r]) => [x, y, 0, r]);
+  const [fr, fz] = B.foot, [sx, sy] = B.stride;
+  const f = B.feet.map((x, i) => { const ph = [0, 0.6, Math.PI, Math.PI + 0.6][i]; const s = step === null ? 0 : Math.sin(w + ph), l = step === null ? 0 : Math.max(0, Math.cos(w + ph)); const up = i === 1 ? paw : 0;   // 왼쪽을 볼 때 보는 사람 쪽에 있는 앞발을 든다
+    return [x + s * sx + up * 0.55, fr + 0.005 + l * sy + up * (B.sho[1] - fr) * 0.9, (i % 2 ? -fz : fz) - up * 0.22, fr]; });
+  return { kind: 1, size, left: B.box[0] * B.big, right: B.box[1] * B.big, top: B.box[2] * B.big,
+    u: { uW: [hip, mid, sho, hd, ns, ...t, ...f].flat(), uFur: hex(c.fur), uCream: hex(c.cream), uMask: hex(c.mask), uGape: gape, uShape: B.shape, uLook2: B.face, uBig: B.big, uBag: B.bag, uBagC: hex(c.bag) } };
+}
+export const weasel = (o) => beast('weasel', o);
+
+const smooth = (a, b, x) => { const v = clamp((x - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+/** 구렁이. 몸을 따라가는 점 스물넷으로 빚고 끝이 머리다. up 고개를 든 높이, reach 머리를 내민 거리, look 머리의 각도, coil 이 1이면 원점에 선 닭을 감는다(squeeze 조임).
+ * lumps 는 삼킨 알의 수, gulp 는 막 삼키는 알이 걸린 자리(0에서 1, 머리 쪽이 1), wild 는 몸부림 */
+export function snake({ step = null, up = 0.42, reach = 0, look = -0.08, gape = 0.05, tongue = 0, coil = 0, squeeze = 0, lumps = 0, gulp = 0, wild = 0, size = 1 } = {}) {
+  const N = 24, pts = []; const w = step === null ? 0.6 : step * Math.PI * 2;
+  for (let i = 0; i < N; i++) {
+    const s = i / (N - 1);
+    let r = (0.045 + 0.165 * Math.sin(Math.min(1, s * 1.5) * Math.PI / 2)) * (1 - 0.16 * smooth(0.78, 0.93, s));
+    for (let k = 0; k < lumps; k++) r += 0.15 * Math.exp(-(((s - (0.50 - k * 0.16)) / 0.05) ** 2));
+    if (gulp > 0) r += 0.16 * Math.exp(-(((s - gulp) / 0.045) ** 2));
+    let x, y, z;
+    if (coil > 0) {
+      const a0 = 0.22, a1 = 0.86, rho = 0.56 - squeeze * 0.07, turns = 1.6; const end = Math.PI + Math.PI * 2 * turns;
+      if (s < a0) { const q = s / a0; x = mix(-2.3, -rho, q); y = r; z = 0.22 * Math.sin(q * 5 + w) * (1 - q); }
+      else if (s <= a1) { const q = (s - a0) / (a1 - a0); const ang = Math.PI + q * Math.PI * 2 * turns; x = Math.cos(ang) * rho; z = Math.sin(ang) * rho; y = r + 0.05 + q * 0.95; }
+      else { const q = (s - a1) / (1 - a1); x = mix(Math.cos(end) * rho, 0.62, q); z = mix(Math.sin(end) * rho, 0.12, q); y = mix(r + 1.0, 1.62 - squeeze * 0.06, q) + 0.14 * Math.sin(q * Math.PI); }
+    } else {
+      const q = smooth(0.62, 1, s);   // 앞쪽 몸은 들린다
+      x = -2.45 + 3.6 * s + reach * q * q - up * 0.30 * Math.sin(q * Math.PI);
+      y = r + up * q;
+      z = Math.sin(s * Math.PI * 3.0 - w) * 0.36 * (1 - q) * Math.min(1, s * 4 + 0.2) * (1 + wild);
+    }
+    pts.push([x, y, z, r]);
+  }
+  return { kind: 10, size, left: coil > 0 ? -2.45 : -2.6, right: coil > 0 ? 1.35 : 1.75 + Math.max(0, reach) + tongue * 0.35, top: coil > 0 ? 2.15 : up + 0.78,
+    u: { uS: pts.flat(), uHeadS: [look, gape, tongue, 0.26], uP: pal('8c9b3a', '4b5a25', 'ece1a4', 'efe3c6', 'efe3c6', '6f7d2c', 'd8453f', 'f6f2e2') } };
 }
 export function egg({ w = 0.30, h = 0.39, tilt = 0, color = 'ecdcc0', size = 1, broken = false, crack = 0 } = {}) {
   return { kind: broken ? 3 : 2, size, left: broken ? -0.8 : -w - 0.06, right: broken ? 0.95 : w + 0.06, top: h * 2.1, u: { uEgg: [w, h, tilt, crack], uShell: hex(color) } };
@@ -127,8 +183,15 @@ const pal = (...a) => a.flatMap(hex);
 export function coop() { return { kind: 4, size: 1, left: -1.95, right: 3.05, top: 4.1, u: { uP: pal('a8402c', '8a7f6b', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6') } }; }
 export function den() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('7a5236', '9a948a', '9a948a', '6f8f45', '7c9a4a', '6f8f45', '6f8f45', '6f8f45') } }; }
 export function field(wide = 1) { return { kind: 6, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('7fa35a', 'b3aa9c', 'e9dcc0', '86a94c', '93b166', '9fbf8c', 'a9c8b4', 'fbf6ea'), uWide: wide } }; }
-/** 굴속 배경. variant 1 굴 입구(왼쪽이 바깥으로 열림), 2 굴속. len 은 판의 길이 */
-export function burrow(variant, len) { return { kind: 7, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('6b5647', 'aaa398', '4a382c', '6f8f45', '86a94c', '443428', 'e59a8e', '7c9850'), uVar: variant, uLen: len } }; }
+/** 굴속 배경. variant 1 굴 입구(왼쪽이 바깥으로 열림), 2 굴속(벽에서 지렁이가 나옴), 3 지렁이가 없는 굴속. len 은 판의 길이, tone 은 흙빛, seed 는 돌과 뿌리가 놓이는 자리 */
+const BURROW = {
+  soil: ['6b5647', 'aaa398', '4a382c', '6f8f45', '86a94c', '443428', 'e59a8e', '7c9850'],
+  moss: ['56614b', '9aa590', '39432f', '6f8f45', '86a94c', '333c2c', 'e59a8e', '7c9850'],    // 구렁이 굴: 축축하고 이끼 낀 돌
+  sand: ['8a6644', 'c4b193', '553a26', '6f8f45', '86a94c', '5a3f29', 'e59a8e', '7c9850'],    // 여우 굴: 붉은 모래흙
+  slate: ['62605f', '94928f', '3c3634', '6f8f45', '86a94c', '3d3b3a', 'e59a8e', '7c9850'],   // 오소리 굴: 잿빛 진흙과 돌
+  straw: ['77603a', 'bcab80', '5e4726', '6f8f45', '86a94c', '4c3b1f', 'e59a8e', '7c9850'],   // 족제비네 집: 짚 빛깔
+};
+export function burrow(variant, len, tone = 'soil', seed = 0) { return { kind: 7, size: 1, left: -13, right: 13, top: 14, u: { uP: pal(...BURROW[tone]), uVar: variant, uLen: len, uSeed: seed } }; }
 /** 지렁이 밭. worms 마릿수, thick 굵기, wig 꿈틀거림 */
 export function patch({ worms = 3, thick = 0.07, wig = 0 } = {}) { return { kind: 8, size: 1, left: -1.8, right: 1.8, top: 1.4, u: { uP: pal('4f3423', '6a4630', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'e8998c', 'efe3c6'), uWorm: [worms, thick, wig] } }; }
 /** 뼈(0)와 지렁이(1) */
