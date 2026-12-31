@@ -63,22 +63,30 @@ canvas { display: block; }
 /* 점토 단추. 앞면 아래로 옆면이 보이고, 누르면 그만큼 내려앉는다 */
 button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18rem; }
-.primary, .ghost, .icon-btn, .mv {
-  --face: var(--paper); --edge: var(--paper-edge); --rise: 0.32rem;
-  position: relative; font-size: 1.08rem; line-height: 1.15; color: var(--ink); min-height: 2.8rem; padding: 0.5rem 1.15rem 0.55rem; margin-bottom: var(--rise);
-  border: var(--line) solid var(--ink); border-radius: 1.2rem 1.4rem 1.3rem 1.5rem / 1.4rem 1.2rem 1.5rem 1.3rem;
-  background: radial-gradient(130% 90% at 28% 0%, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0) 58%) var(--face);
-  box-shadow: 0 var(--rise) 0 calc(-1 * var(--line)) var(--edge), 0 var(--rise) 0 0 var(--ink);
+/* 단추는 닭과 같은 점토로 구운 그림이다(scripts/clay/ui.mjs). 앞면 아래로 두께가 보이고, 누르면 눌린 그림으로 바뀐다.
+   긴 단추는 양 끝의 둥근 머리를 그대로 두고 가운데만 늘인다. --bh 가 단추의 키다 */
+.primary, .ghost {
+  --bh: 3.3rem; --up: url(assets/ui/go-milk-0.webp); --down: url(assets/ui/go-milk-1.webp);
+  position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; height: var(--bh); min-width: calc(var(--bh) * 1.7);
+  padding: 0 0.2rem calc(var(--bh) * 0.22); font-size: 1.08rem; line-height: 1; white-space: nowrap; color: var(--ink); background: none;
+  border-style: solid; border-color: transparent; border-width: 0 calc(var(--bh) * 0.448); border-image: var(--up) 0 100 fill / 1 / 0 stretch;
+  filter: drop-shadow(0 0.18rem 0.12rem rgba(20, 10, 4, 0.35));
 }
-.primary:active, .ghost:active, .icon-btn:active, .mv:active, .mv.held { transform: translateY(0.2rem); box-shadow: 0 0.12rem 0 calc(-1 * var(--line)) var(--edge), 0 0.12rem 0 0 var(--ink); }
-.primary { --face: var(--comb); --edge: var(--comb-edge); color: var(--paper); text-shadow: var(--outline); }
-.gold, .buy.sure { --face: var(--yolk); --edge: var(--yolk-edge); color: var(--ink); text-shadow: none; }
-.primary:disabled { --face: var(--board-dip); --edge: var(--board-edge); color: var(--ink-soft); text-shadow: none; cursor: default; transform: none; }
-.small { font-size: 0.84rem; min-height: 2.1rem; padding: 0.25rem 0.8rem 0.3rem; --rise: 0.24rem; }
-.icon-btn { width: 2.7rem; min-height: 2.5rem; padding: 0; display: grid; place-items: center; border-radius: 50% 46% 52% 48% / 48% 52% 46% 50%; }
+.primary:active, .ghost:active { border-image-source: var(--down); padding-bottom: calc(var(--bh) * 0.06); }
+.primary { --up: url(assets/ui/go-comb-0.webp); --down: url(assets/ui/go-comb-1.webp); color: var(--paper); text-shadow: var(--outline); }
+.gold, .buy.sure { --up: url(assets/ui/go-yolk-0.webp); --down: url(assets/ui/go-yolk-1.webp); color: var(--ink); text-shadow: none; }
+.primary:disabled { --up: url(assets/ui/go-milk-1.webp); --down: url(assets/ui/go-milk-1.webp); padding-bottom: calc(var(--bh) * 0.06); color: var(--ink-soft); text-shadow: none; cursor: default; filter: grayscale(0.5) brightness(0.86); }
+.small { --bh: 2.6rem; font-size: 0.86rem; }
+/* 둥근 단추. 그림 한 장에 멀쩡한 것과 눌린 것이 나란히 있다 */
+.icon-btn { position: relative; flex: none; width: 3.1rem; aspect-ratio: 265 / 295; padding: 0 0 0.57rem; display: grid; place-items: center; color: var(--ink); border: 0;
+  background: url(assets/ui/btn-milk.webp) 0 0 / 200% 100% no-repeat; filter: drop-shadow(0 0.18rem 0.12rem rgba(20, 10, 4, 0.35)); }
+.icon-btn:active { background-position: 100% 0; padding-bottom: 0.16rem; }
+.icon-btn .ico { width: 1.25rem; height: 1.25rem; }
+/* 눌린 그림을 미리 받아 두어, 처음 누를 때 단추가 깜빡이지 않게 한다 */
+body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hidden; background-image: url(assets/ui/go-comb-1.webp), url(assets/ui/go-milk-1.webp), url(assets/ui/go-yolk-1.webp); }
 
 /* 테이프 쪽지 */
-.purse, .chip, .hint, .lost, .flock, .room-sign, .bird-cost, .gains li { background: var(--paper); color: var(--ink); border: 0.11rem solid var(--ink); border-radius: var(--tape); }
+.purse, .chip, .room-sign, .gains li { background: var(--paper); color: var(--ink); border: 0.11rem solid var(--ink); border-radius: var(--tape); }
 
 /* 지도: 땅을 옆에서 자른 그림 한 장이 화면을 다 채우고, 이름과 단추들은 그 위에 떠 있다. 그림은 mapscreen.js 가 그린다 */
 .map { position: relative; height: 100%; overflow: hidden; background: var(--soil); }
@@ -111,9 +119,11 @@ button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18re
 
 /* 겹쳐 뜨는 팻말: 닭장, 처음 이야기, 멈춤, 결과. 뒤의 그림이 비쳐 보이게 덮는다 */
 .sheet { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 0.7rem calc(0.8rem + var(--safe-r)) 0.9rem calc(0.8rem + var(--safe-l)); overflow: auto; background: rgba(24, 14, 9, 0.6); }
-.panel { position: relative; box-sizing: border-box; width: min(100%, 33rem); display: grid; gap: 0.6rem; padding: 1.1rem 1.4rem 1.2rem; color: var(--ink);
-  background: repeating-linear-gradient(90deg, rgba(150, 112, 63, 0.13) 0 0.1rem, rgba(150, 112, 63, 0) 0.1rem 0.46rem) var(--board);
-  border: var(--line) solid var(--ink); border-radius: var(--cut); box-shadow: 0 0.42rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.42rem 0 0 var(--ink); animation: drop 0.24s cubic-bezier(0.3, 1.5, 0.5, 1); }
+/* 팻말은 널 세 장을 못으로 이은 점토 판이다. 위아래 널은 그대로 두고 가운데 널을 되풀이해 키를 맞춘다. 칸의 테두리가 곧 널판의 앞면이다 */
+.panel { --px: 0.0245rem; position: relative; box-sizing: border-box; width: min(100%, 33rem); display: grid; gap: 0.6rem; padding: 0.5rem 0.9rem 0.6rem; color: var(--ink);
+  border-style: solid; border-color: transparent; border-width: 0.6rem 0.8rem;
+  border-image: url(assets/ui/board.webp) 105 80 110 fill / calc(105 * var(--px)) calc(80 * var(--px)) calc(110 * var(--px)) / calc(32 * var(--px)) calc(24 * var(--px)) calc(65 * var(--px)) stretch round;
+  filter: drop-shadow(0 0.5rem 0.4rem rgba(12, 6, 2, 0.45)); animation: drop 0.24s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .panel h2 { font-family: var(--display); font-size: 1.75rem; line-height: 1.15; }
 .panel p { max-width: 36em; }
 .note, .stats { color: var(--ink-soft); font-size: 0.9rem; line-height: 1.4; }
@@ -128,7 +138,7 @@ button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18re
 .intro > h2, .intro > p, .intro > .actions { grid-column: 2; }
 
 /* 닭장: 왼쪽 선반에서 하나를 집으면 오른쪽 쪽지에 자세히 보인다 */
-.shop { width: min(100%, 47rem); gap: 0.5rem; padding: 0.6rem 1.1rem 0.8rem; transform: none; }
+.shop { width: min(100%, 47rem); gap: 0.5rem; padding: 0.3rem 0.9rem 0.4rem; border-width: 0.3rem 0.8rem; transform: none; }
 .shop-top { display: flex; align-items: center; gap: 0.8rem; }
 .shop-top .note { flex: 1; }
 .shop-main { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 1rem; }
@@ -157,101 +167,125 @@ button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18re
 .up-state.owned { color: #3d6a1a; }
 .buy { justify-self: start; }
 
-/* 싸움. 위와 아래의 것들은 판에 담지 않고 그림 위에 바로 놓는다 */
+/* 싸움. 화면의 부품은 판에 담지 않고 그림 위에 바로 놓는다. 모두 닭과 같은 점토로 구운 물건이고, 그림 위의 글씨는 먹빛 테를 두른다 */
 .battle { position: relative; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .stage { position: absolute; inset: 0; touch-action: none; }
 .world { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.hud { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 12.5rem minmax(0, 1fr) 12.5rem auto; align-items: center; gap: 0.2rem 0.7rem;
-  padding: calc(0.45rem + var(--safe-t)) calc(0.8rem + var(--safe-r)) 0 calc(0.6rem + var(--safe-l)); pointer-events: none; }
+.hud { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 13rem minmax(0, 1fr) 13rem auto; align-items: center; gap: 0 0.6rem;
+  padding: calc(0.25rem + var(--safe-t)) calc(0.6rem + var(--safe-r)) 0 calc(0.5rem + var(--safe-l)); pointer-events: none; }
 .hud .icon-btn { pointer-events: auto; }
-.bar { display: flex; align-items: center; }
-.bar .thumb { position: relative; z-index: 1; flex: none; margin-right: -0.7rem; }
-.bar-body { flex: 1; min-width: 0; display: grid; gap: 0.12rem; }
-.bar-name { padding-left: 0.95rem; font-size: 0.95rem; line-height: 1.15; color: var(--paper); text-shadow: var(--outline); white-space: nowrap; }
-.bar-track, .feed-track { height: 0.95rem; border: var(--line) solid var(--ink); border-radius: 0.6rem; background: #4b3122; overflow: hidden; }
-.bar-track i, .feed-track i { display: block; height: 100%; background: var(--leaf); transform-origin: left center; box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.3); }
+/* 체력 막대: 가운데를 길게 파낸 나무틀에 점토 가래가 끼워져 있다. 닳으면 가래가 틀 속으로 밀려 들어간다(--v 가 남은 만큼) */
+.bar { --v: 1; position: relative; display: flex; align-items: center; }
+.bar .thumb { position: relative; z-index: 1; flex: none; margin-right: -1.25rem; }
+.bar-body { position: relative; flex: 1; min-width: 0; padding-top: 0.5rem; }
+.bar-name { position: absolute; z-index: 1; left: 1.6rem; top: 0; font-size: 0.92rem; line-height: 1.1; color: var(--paper); text-shadow: var(--outline); white-space: nowrap; }
+.bar-track { position: relative; aspect-ratio: 683 / 168; background: url(assets/ui/bar-0.webp) 0 0 / 100% 100% no-repeat; }
+.bar-win { position: absolute; left: 5.7%; width: 88.6%; top: 22%; height: 35.2%; overflow: hidden; border-radius: 99rem; }
+.bar-win i { position: absolute; left: -6.43%; width: 112.87%; top: -62.5%; height: 284.1%; background: url(assets/ui/bar-1.webp) 0 0 / 100% 100% no-repeat; transform: translateX(calc((var(--v) - 1) * 88.6%)); }
 .theirs { flex-direction: row-reverse; }
-.theirs .thumb { margin: 0 0 0 -0.7rem; }
-.theirs .bar-name { padding: 0 0.95rem 0 0; text-align: right; }
-.theirs .bar-track i { background: var(--foe); transform-origin: right center; }
-.mini { width: 100%; height: 2rem; align-self: end; }
-.lost { grid-column: 3 / span 2; justify-self: end; padding: 0 0.6rem 0.05rem; font-size: 0.86rem; white-space: nowrap; transform: rotate(1.2deg); }
-.lost b { font-weight: 400; color: var(--comb-edge); font-variant-numeric: tabular-nums; }
+.theirs .thumb { margin: 0 0 0 -1.25rem; }
+.theirs .bar-name { left: auto; right: 1.6rem; }
+.theirs .bar-win i { background-image: url(assets/ui/bar-2.webp); transform: translateX(calc((1 - var(--v)) * 88.6%)); }
+.mini { width: 100%; height: 2rem; margin-top: 0.5rem; }
+.lost { grid-column: 3 / span 2; justify-self: end; margin: 0.15rem 0.5rem 0 0; font-size: 0.9rem; line-height: 1.2; white-space: nowrap; color: var(--paper); text-shadow: var(--outline); }
+.lost b { font-family: var(--display); font-weight: 400; font-size: 1.15rem; color: var(--yolk); font-variant-numeric: tabular-nums; }
 .bump { animation: bump 0.3s; }
-.hint { position: absolute; top: calc(4.5rem + var(--safe-t)); left: 50%; box-sizing: border-box; width: max-content; max-width: min(33rem, calc(100% - 5rem)); padding: 0.35rem 0.9rem 0.4rem; font-size: 0.95rem; line-height: 1.4; text-align: center; pointer-events: none; transform: translateX(-50%) rotate(-0.5deg); }
-.card { position: absolute; left: 50%; top: 40%; display: grid; gap: 0.1rem; width: max-content; max-width: calc(100% - 4rem); padding: 0.7rem 1.6rem 0.8rem; text-align: center; pointer-events: none; transition: opacity 0.4s;
-  background: var(--board); border: var(--line) solid var(--ink); border-radius: var(--cut); transform: translate(-50%, -50%) rotate(-1deg); }
-.card h2 { font-family: var(--display); font-size: 1.9rem; line-height: 1.15; }
+/* 안내 팻말: 끈 두 가닥에 매달려 위에서 내려온다. 못과 끈이 있는 양 끝은 그대로 두고 가운데만 늘인다. 칸의 테두리가 곧 널판의 앞면이다 */
+.hint { --px: 0.017rem; position: absolute; z-index: 1; top: calc(3.95rem + var(--safe-t)); left: 50%; box-sizing: border-box; width: max-content; min-width: 14rem; max-width: min(34rem, calc(100% - 16rem));
+  padding: 0.12rem 0.3rem 0.18rem; font-size: 0.95rem; line-height: 1.42; text-align: center; color: var(--ink); pointer-events: none;
+  border-style: solid; border-color: transparent; border-width: 0.3rem 0.9rem;
+  border-image: url(assets/ui/sign.webp) 366 190 122 fill / calc(366 * var(--px)) calc(190 * var(--px)) calc(122 * var(--px)) / calc(293 * var(--px)) calc(24 * var(--px)) calc(76 * var(--px)) stretch round;
+  filter: drop-shadow(0 0.3rem 0.25rem rgba(12, 6, 2, 0.4)); transform: translateX(-50%); animation: hang 0.55s cubic-bezier(0.3, 1.35, 0.5, 1); }
+/* 판의 이름은 그림 위에 크게 적었다가 사라진다 */
+.card { position: absolute; left: 50%; top: 38%; display: grid; gap: 0.25rem; width: max-content; max-width: calc(100% - 4rem); text-align: center; pointer-events: none; transition: opacity 0.4s;
+  color: var(--paper); text-shadow: var(--outline); transform: translate(-50%, -50%) rotate(-2deg); }
+.card h2 { font-family: var(--display); font-size: 3rem; line-height: 1.1; color: var(--yolk); }
+.card p { font-size: 1.1rem; line-height: 1.3; }
 .card.gone { opacity: 0; }
+/* 싸움 중에 뜨는 팻말(멈춤, 결과): 제목은 널판 위쪽 모서리에 걸쳐 크게 적고, 얻은 것은 널 위에 바로 적는다 */
+.battle .panel { justify-items: center; text-align: center; }
+.battle .panel h2 { margin: -1.75rem 0 0.1rem; font-size: 2.15rem; color: var(--paper); text-shadow: var(--outline); transform: rotate(-1.5deg); }
+.battle .actions { justify-content: center; }
+.battle .gains { width: 100%; }
+.battle .gains li { background: none; border: 0; transform: none; justify-content: center; font-size: 1.05rem; }
 
-.pad { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 0.8rem;
-  padding: 0 calc(0.9rem + var(--safe-r)) calc(0.6rem + var(--safe-b)) calc(0.9rem + var(--safe-l)); pointer-events: none; touch-action: none; }
+.pad { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 0.6rem;
+  padding: 0 calc(0.7rem + var(--safe-r)) calc(0.3rem + var(--safe-b)) calc(0.7rem + var(--safe-l)); pointer-events: none; touch-action: none; }
 .pad > * { pointer-events: auto; }
-/* 왼쪽 아래: 모이 게이지와 그 밑의 움직이는 단추. 닭이 늘어도 이 자리는 바뀌지 않는다 */
-.left { display: grid; gap: 0.5rem; }
-.move { display: flex; gap: 0.6rem; }
-/* 모이통 키우기: 모이 게이지 위에 얹힌 나무 딱지. 닭 딱지처럼 모이가 모자라면 내려앉아 있다가, 모이면 올라온다 */
-.grow { --rise: 0.24rem; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; min-height: 1.9rem; padding: 0.1rem 0.45rem 0.12rem 0.6rem; margin-bottom: var(--rise);
-  font-size: 0.84rem; line-height: 1.1; white-space: nowrap; color: var(--ink); background: var(--board-dip); border: var(--line) solid var(--ink); border-radius: var(--cut);
-  transform: translateY(0.14rem); box-shadow: 0 0.1rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.1rem 0 0 var(--ink); touch-action: none; }
-.grow.ready { background: var(--board); transform: none; box-shadow: 0 var(--rise) 0 calc(-1 * var(--line)) var(--board-edge), 0 var(--rise) 0 0 var(--ink); animation: pop 0.22s; }
-.grow.ready:active { transform: translateY(0.14rem); box-shadow: 0 0.1rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.1rem 0 0 var(--ink); }
-.grow-cost { display: flex; align-items: center; font-variant-numeric: tabular-nums; }
-.grow:not(.ready) .grow-cost { color: var(--comb-edge); }
-.grow .key { position: static; margin-left: 0.15rem; }
-.mv { width: 4rem; min-height: 3.5rem; padding: 0; display: grid; place-items: center; touch-action: none; }
-.mv .ico { width: 2rem; height: 2rem; }
-.feed { display: flex; align-items: center; }
-.feed .thumb { position: relative; z-index: 1; flex: none; margin-right: -0.8rem; }
-.feed-track { position: relative; flex: 1; height: 1.5rem; border-radius: 0.8rem; }
-.feed-track i { position: absolute; inset: 0; height: auto; background: #ef9a86; }
-.feed-n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 0.2rem; padding-left: 0.5rem; font-size: 0.8rem; line-height: 1; color: var(--paper); text-shadow: var(--outline); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.feed-n b { font-family: var(--display); font-weight: 400; font-size: 1.1rem; }
+/* 왼쪽 아래: 모이통과 그 밑의 움직이는 단추. 닭이 늘어도 이 자리는 바뀌지 않는다 */
+.left { display: grid; justify-items: start; width: 8.6rem; }
+.move { display: flex; gap: 0.4rem; margin-top: 0.1rem; }
+/* 움직이는 단추는 가리키는 쪽으로 뾰족한 세모 점토다. 그림 한 장에 오른쪽, 눌린 오른쪽, 왼쪽, 눌린 왼쪽이 나란히 있다 */
+.mv { flex: none; width: 4.1rem; aspect-ratio: 301 / 310; padding: 0; border: 0; background: url(assets/ui/arrow.webp) 0 0 / 400% 100% no-repeat; touch-action: none; filter: drop-shadow(0 0.2rem 0.14rem rgba(20, 10, 4, 0.4)); }
+.mv-r:active, .mv-r.held { background-position: 33.333% 0; }
+.mv-l { background-position: 66.667% 0; }
+.mv-l:active, .mv-l.held { background-position: 100% 0; }
+/* 모이통: 모이가 찰수록 지렁이가 한 마리씩 늘어난다(--f 가 0 부터 7). 숫자는 나무 앞면에 적는다 */
+.feed { --f: 0; position: relative; width: 8.6rem; aspect-ratio: 482 / 148; background: url(assets/ui/trough.webp) calc(var(--f) * 100% / 7) 0 / 800% 100% no-repeat; }
+.feed-n { position: absolute; left: 0; right: 0; top: 60%; display: flex; align-items: baseline; justify-content: center; gap: 0.18rem; font-size: 0.8rem; line-height: 1; color: var(--paper); text-shadow: var(--outline); white-space: nowrap; font-variant-numeric: tabular-nums; transform: translateY(-50%); }
+.feed-n b { font-family: var(--display); font-weight: 400; font-size: 1.3rem; }
 .feed.full .feed-n b { color: var(--yolk); }
-/* 아래 가운데: 닭을 보내는 딱지 다섯 칸. 아직 없는 닭의 칸은 비어 있다. 보낼 수 있을 때만 솟아 있다 */
+/* 모이통 키우기: 모이통 위에 얹힌 노란 단추. 모이가 모자라면 눌린 채 빛이 바래 있다가, 모이면 올라온다 */
+.grow { --bh: 2.5rem; position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 0.25rem; width: 8.6rem; height: var(--bh); margin-bottom: 0.15rem; padding: 0 0 calc(var(--bh) * 0.06);
+  font-size: 0.78rem; line-height: 1; white-space: nowrap; color: var(--ink); background: none; border-style: solid; border-color: transparent; border-width: 0 calc(var(--bh) * 0.448);
+  border-image: url(assets/ui/go-yolk-1.webp) 0 100 fill / 1 / 0 stretch; filter: saturate(0.5) brightness(0.8); touch-action: none; }
+.grow.ready { border-image-source: url(assets/ui/go-yolk-0.webp); padding-bottom: calc(var(--bh) * 0.22); filter: drop-shadow(0 0.15rem 0.1rem rgba(20, 10, 4, 0.35)); animation: pop 0.22s; }
+.grow.ready:active { border-image-source: url(assets/ui/go-yolk-1.webp); padding-bottom: calc(var(--bh) * 0.06); }
+.grow-name { margin-left: -0.5rem; }
+.grow-cost { display: flex; align-items: center; margin-right: -0.5rem; font-family: var(--display); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.grow:not(.ready) .grow-cost { color: #8c1d10; }
+.grow .key { position: static; margin-right: -0.4rem; color: var(--ink-soft); text-shadow: none; }
+/* 아래 가운데: 횃대. 닭마다 제 자리가 있어(--n 이 자리 번호) 닭이 늘어도 자리가 바뀌지 않고, 아직 없는 닭의 자리는 빈 장대다.
+   값은 닭 밑에 끈으로 매단 꼬리표에 적는다 */
 .send { position: relative; justify-self: center; }
-.slots { display: flex; align-items: flex-end; gap: 0.6rem; }
-.flock { position: absolute; right: 0; bottom: calc(100% + 0.9rem); padding: 0 0.45rem; font-size: 0.78rem; white-space: nowrap; transform: rotate(1.5deg); }
+.slots { position: relative; width: 25rem; height: 6.5rem; background: url(assets/ui/perch.webp) 0 100% / 100% auto no-repeat; }
+.flock { position: absolute; right: 0.4rem; bottom: calc(100% + 0.1rem); font-size: 0.86rem; line-height: 1.2; white-space: nowrap; color: var(--paper); text-shadow: var(--outline); }
 .flock:empty { display: none; }
-.bird { --rise: 0.3rem; --w: 0; position: relative; flex: none; width: 4.3rem; height: 4.6rem; padding: 0.1rem 0 0; margin-bottom: var(--rise); display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: end; color: var(--ink);
-  background: var(--board-dip); border: var(--line) solid var(--ink); border-radius: var(--cut); transform: translateY(0.18rem); box-shadow: 0 0.12rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.12rem 0 0 var(--ink); touch-action: none; }
-.bird.ready { background: var(--board); transform: none; box-shadow: 0 var(--rise) 0 calc(-1 * var(--line)) var(--board-edge), 0 var(--rise) 0 0 var(--ink); animation: pop 0.22s; }
-.bird.ready:active { transform: translateY(0.18rem); box-shadow: 0 0.12rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.12rem 0 0 var(--ink); }
-.bird.empty { background: rgba(44, 26, 16, 0.2); border-style: dashed; border-color: rgba(44, 26, 16, 0.62); box-shadow: none; pointer-events: none; }
-.bird-art { position: relative; width: 2.875rem; height: 2.875rem; }
+/* 누르는 자리는 닭의 가슴께부터다. 머리 위까지 잡으면 폰이 그 위의 땅을 누른 손가락까지 닭 단추로 끌어온다 */
+.bird { --w: 0; --n: 0; position: absolute; top: 1.1rem; bottom: 0; left: calc(50% + (var(--n) - 2) * 3.885rem - 1.85rem); width: 3.7rem; padding: 0; border: 0; background: none; color: var(--ink); touch-action: none; }
+.bird-art { position: absolute; left: 50%; bottom: 2.85rem; width: 3.5rem; height: 3.5rem; transform: translateX(-54%); transform-origin: 54% 92%; transition: transform 0.08s; }
 .bird-art .thumb { position: absolute; left: 0; top: 0; }
-/* 다시 보낼 수 있을 때까지, 빛바랜 그림 위로 제 빛깔이 발끝에서부터 차오른다 */
-.bird-art .dim { filter: grayscale(1) brightness(0.7); }
+/* 다시 보낼 수 있을 때까지, 빛바랜 닭 위로 제 빛깔이 발끝에서부터 차오른다 */
+.bird-art .dim { filter: grayscale(1) brightness(0.62); }
 .bird-art .lit { clip-path: inset(calc(var(--w) * 100%) 0 0 0); }
-.bird.poor .lit { filter: saturate(0.45); }
-.bird-name { padding-bottom: 0.22rem; font-size: 0.84rem; line-height: 1.1; white-space: nowrap; }
-.bird-cost { position: absolute; left: -0.5rem; top: -0.6rem; z-index: 1; display: flex; align-items: center; padding: 0 0.4rem 0 0.1rem; font-size: 0.92rem; line-height: 1.35; font-variant-numeric: tabular-nums; transform: rotate(-4deg); }
-.bird.poor .bird-cost { color: var(--comb-edge); }
+.bird.poor .lit { filter: saturate(0.4) brightness(0.8); }
+.bird.ready .bird-art { animation: hop 0.3s; }
+.bird:active .bird-art { transform: translateX(-54%) scale(1.08, 0.88); }
+.bird-tag { position: absolute; left: 50%; top: 2.57rem; width: 3.1rem; aspect-ratio: 173 / 180; background: url(assets/ui/tag.webp) 0 0 / 100% 100% no-repeat; transform: translateX(-50%) rotate(var(--r, 0deg)); transform-origin: 50% 0; }
+.bird:nth-child(2n) .bird-tag { --r: 2.5deg; }
+.bird:nth-child(3n) .bird-tag { --r: -3deg; }
+.bird.tap .bird-tag { animation: swing 0.6s; }
+.bird-cost { position: absolute; left: 0; right: 0; top: 46%; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-size: 1.05rem; line-height: 1; font-variant-numeric: tabular-nums; transform: translateY(-50%) rotate(-4deg); }
+.bird.poor .bird-cost { color: #8c1d10; }
 .bird.nope { animation: nope 0.25s; }
-.key { position: absolute; top: 0.15rem; right: 0.3rem; font-size: 0.72rem; line-height: 1.2; color: var(--ink-soft); }
-/* 울기는 가장 큰 점토 단추다. 다시 울 수 있을 때까지 볏의 빨강이 아래에서부터 차오르고, 알이 닿는 곳에 있으면 노른자빛 테가 뛴다 */
-.crow { --rise: 0.36rem; --w: 0; position: relative; width: 5.2rem; height: 5rem; padding: 0; margin-bottom: var(--rise); overflow: hidden; color: var(--ink); background: var(--board-dip);
-  border: var(--line) solid var(--ink); border-radius: 50% 46% 52% 48% / 48% 52% 46% 50%; box-shadow: 0 var(--rise) 0 calc(-1 * var(--line)) var(--board-edge), 0 var(--rise) 0 0 var(--ink);
-  outline: 0.3rem solid transparent; outline-offset: 0; touch-action: none; }
+.key { position: absolute; top: -0.9rem; left: 0.1rem; font-size: 0.72rem; line-height: 1.2; color: var(--paper); text-shadow: var(--outline); }
+/* 울기는 가장 큰 단추다. 다시 울 수 있을 때까지 볏의 빨강이 아래에서부터 차오르고, 알이 닿는 곳에 있으면 노른자빛으로 빛난다 */
+.crow { --w: 0; position: relative; width: 5.7rem; aspect-ratio: 265 / 295; padding: 0; border: 0; background: none; color: var(--paper); touch-action: none; filter: drop-shadow(0 0.22rem 0.16rem rgba(20, 10, 4, 0.4)); }
 .crow.off { visibility: hidden; }
-.crow:active { transform: translateY(0.22rem); box-shadow: 0 0.14rem 0 calc(-1 * var(--line)) var(--board-edge), 0 0.14rem 0 0 var(--ink); }
-.crow-fill { position: absolute; inset: 0; background: radial-gradient(130% 90% at 28% 0%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 58%) var(--comb); clip-path: inset(calc(var(--w) * 100%) 0 0 0); }
-.crow.ready { color: var(--paper); box-shadow: 0 var(--rise) 0 calc(-1 * var(--line)) var(--comb-edge), 0 var(--rise) 0 0 var(--ink); animation: pop 0.22s; }
-.crow.ready .crow-name, .crow.ready .crow-n, .crow.ready .key { text-shadow: var(--outline); }
+.crow i { position: absolute; inset: 0; background: url(assets/ui/btn-comb.webp) 0 0 / 200% 100% no-repeat; }
+.crow:active i { background-position: 100% 0; }
+.crow-dim { filter: grayscale(0.85) brightness(0.7); }
+.crow-lit { clip-path: inset(calc(8% + var(--w) * 78%) 0 0 0); }
+.crow-name { position: absolute; left: 0; right: 0; top: 41.7%; font-family: var(--display); font-size: 1.6rem; line-height: 1; text-align: center; text-shadow: var(--outline); opacity: 0.7; transform: translateY(-50%); }
+.crow:active .crow-name { top: 47.7%; }
+.crow.ready { animation: pop 0.22s; }
+.crow.ready .crow-name { opacity: 1; }
 .crow.hot { animation: call 0.7s infinite; }
-.crow-name { position: relative; font-family: var(--display); font-size: 1.5rem; line-height: 1; }
-.crow-n { position: absolute; left: 0; right: 0; top: 0.6rem; font-weight: 400; font-size: 0.8rem; line-height: 1; text-align: center; }
-.crow .key { top: auto; left: 0; right: 0; bottom: 0.55rem; text-align: center; color: inherit; }
+.crow-n { position: absolute; left: 0; right: 0; top: 14%; font-weight: 400; font-size: 0.84rem; line-height: 1; text-align: center; color: var(--yolk); text-shadow: var(--outline); }
+.crow .key { top: auto; left: 0; right: 0; bottom: 28%; text-align: center; }
 
 @keyframes bump { 40% { transform: scale(1.08); } }
 @keyframes drop { 0% { transform: translateY(-0.9rem) scale(0.95); opacity: 0; } }
 @keyframes wobble { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
 @keyframes pop { 0% { transform: translateY(0.18rem) scale(0.95); } 60% { transform: translateY(-0.14rem) scale(1.05); } }
 @keyframes nope { 25% { transform: translateX(-0.25rem); } 75% { transform: translateX(0.25rem); } }
-@keyframes call { 50% { outline-color: var(--yolk); outline-offset: 0.25rem; } }
+@keyframes call { 50% { filter: drop-shadow(0 0 0.55rem var(--yolk)) brightness(1.12); } }
+@keyframes hop { 40% { transform: translateX(-54%) translateY(-0.5rem) scale(0.95, 1.07); } }
+@keyframes swing { 0% { transform: translateX(-50%) rotate(-11deg); } 35% { transform: translateX(-50%) rotate(8deg); } 70% { transform: translateX(-50%) rotate(-3deg); } }
+@keyframes hang { 0% { transform: translateX(-50%) translateY(-9rem); } }
 @keyframes bob { 50% { transform: translateY(0.35rem); } }
 @media (prefers-reduced-motion: reduce) {
-  .crow.hot, .crow.ready, .bird.ready, .grow.ready, .bump, .bird.nope, .panel, .egg { animation: none; }
-  .crow.hot { outline-color: var(--yolk); }
+  .crow.hot, .crow.ready, .bird.ready .bird-art, .bird.tap .bird-tag, .grow.ready, .bump, .bird.nope, .panel, .hint, .egg { animation: none; }
+  .crow.hot { filter: drop-shadow(0 0 0.55rem var(--yolk)); }
   .card { transition: none; }
 }

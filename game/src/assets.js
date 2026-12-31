@@ -76,7 +76,11 @@ export async function loadAtlas() {
 }
 
 /** 어느 화면에나 쓰는 소품 그림의 파일 @returns {string[]} */
-export function baseFiles() { return atlas.sheets.filter((n) => n.startsWith('base')); }
+export function baseFiles() { return [...atlas.sheets.filter((n) => n.startsWith('base')), ...UI_BASE]; }
+/** 어느 화면에나 나오는 단추와 팻말의 그림. style.css 가 바탕 그림으로 쓰는데, 미리 받아 두어 화면이 뜰 때 한꺼번에 보이게 한다 */
+const UI_BASE = ['go-comb-0', 'go-comb-1', 'go-milk-0', 'go-milk-1', 'go-yolk-0', 'go-yolk-1', 'btn-milk', 'board'].map((n) => `ui/${n}.webp`);
+/** 싸움 화면의 부품 그림 */
+export const UI_BATTLE = ['arrow', 'trough', 'perch', 'tag', 'btn-comb', 'bar-0', 'bar-1', 'bar-2', 'sign'].map((n) => `ui/${n}.webp`);
 
 /** 그림 1단위의 화소 수 */
 export function px() { return atlas.px; }

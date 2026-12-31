@@ -5,7 +5,7 @@ import { createView } from './battleview.js';
 import { createBattle, step, canSend, growCost, canGrow } from './sim/battle.js';
 import { TICK, BREEDS, BREED_ORDER, FOES, MOST_BIRDS, STAGES, bonesFor } from './sim/data.js';
 import { save, store } from './save.js';
-import { fetchAll, filesFor, thumb } from './assets.js';
+import { fetchAll, filesFor, thumb, UI_BATTLE } from './assets.js';
 import { roosterMask, battleLooks, ownerOf, coopLook } from './looks.js';
 import * as sound from './sound.js';
 
@@ -76,7 +76,7 @@ const SLOTS = 5;
 export async function openBattle(root, index, onDone) {
   const stage = /** @type {import('./sim/data.js').Stage} */ (STAGES[index]);
   const mask = roosterMask(save.owned);
-  await fetchAll(filesFor(battleLooks(stage, save.owned), [stage.scene]));
+  await fetchAll([...filesFor(battleLooks(stage, save.owned), [stage.scene]), ...UI_BATTLE]);
   save.runs++; store();
   const b = createBattle(stage, save.owned, save.runs * 7919 + index * 31 + 1);
   // 확인용: 주소에 ?bot=full 을 붙이면 프로그램이 대신 싸우고, ?speed=4 를 붙이면 빨리 감는다. ?look=fox 를 붙이면 화면이 맨 앞의 여우를 따라간다(front 는 아무 천적이나)
@@ -93,7 +93,7 @@ export async function openBattle(root, index, onDone) {
   const mini = /** @type {HTMLCanvasElement} */ (el('canvas', 'mini'));
   mini.setAttribute('role', 'img'); mini.setAttribute('aria-label', '판 전체를 줄여 보여 주는 작은 지도');
   /** @param {string} cls @param {string} name @param {string} art 막대 끝에 세워 둘 그림 @param {number} [i] 그 그림의 장 번호 */
-  const bar = (cls, name, art, i = 0) => { const fill = el('i'); return { box: put(el('div', 'bar ' + cls), thumb(art, i, 44), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), fill))), fill }; };
+  const bar = (cls, name, art, i = 0) => ({ box: put(el('div', 'bar ' + cls), thumb(art, i, 54), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), put(el('div', 'bar-win'), el('i'))))) });
   const owner = ownerOf(stage);
   const ours = bar('ours', '닭장', 'coop.it', coopLook(save.owned)), theirs = bar('theirs', owner + ' 굴', stage.scene === 'yard' ? 'den.it' : 'denIn.it');
   const pauseBtn = pressButton('icon-btn', () => pause());
@@ -105,27 +105,29 @@ export async function openBattle(root, index, onDone) {
   const card = put(el('div', 'card'), el('h2', '', stage.name), el('p', '', owner + ' 굴을 무너뜨리면 이겨요'));
   const stageBox = put(el('div', 'stage'), world, hud, hint, card);
 
-  /** @param {string} cls @param {'left'|'right'} dir @param {string} label */
-  const mover = (cls, dir, label) => { const m = /** @type {HTMLButtonElement} */ (el('button', 'mv ' + cls)); m.type = 'button'; m.append(icon(dir)); m.setAttribute('aria-label', label); return m; };
-  const mvL = mover('mv-l', 'left', '왼쪽으로 가기'), mvR = mover('mv-r', 'right', '오른쪽으로 가기');
-  // 모이 게이지는 움직이는 단추 바로 위에 둔다. 닭이 늘어도 자리가 밀리지 않는다
-  const feedN = el('b', '', '0'), feedCap = el('span', '', ''), feedFill = el('i');
-  const feed = put(el('div', 'feed'), thumb('worm.it', 0, 34), put(el('div', 'feed-track'), feedFill, put(el('span', 'feed-n'), feedN, feedCap)));
+  // 움직이는 단추는 세모난 점토라서 모양이 곧 가리키는 쪽이다
+  /** @param {string} cls @param {string} label */
+  const mover = (cls, label) => { const m = /** @type {HTMLButtonElement} */ (el('button', 'mv ' + cls)); m.type = 'button'; m.setAttribute('aria-label', label); return m; };
+  const mvL = mover('mv-l', '왼쪽으로 가기'), mvR = mover('mv-r', '오른쪽으로 가기');
+  // 모이통은 움직이는 단추 바로 위에 둔다. 닭이 늘어도 자리가 밀리지 않는다. 모이가 찰수록 통에 지렁이가 늘어난다
+  const feedN = el('b', '', '0'), feedCap = el('span', '', '');
+  const feed = put(el('div', 'feed'), put(el('span', 'feed-n'), feedN, feedCap));
+  feed.setAttribute('role', 'img');
   const flock = el('span', 'flock', '');
-  // 닭마다 제 칸이 있다. 아직 없는 닭의 칸은 비워 두어, 닭이 늘어도 딱지의 자리가 바뀌지 않는다
+  // 닭들은 횃대에 앉아 차례를 기다린다. 닭마다 제 자리가 있어서, 닭이 늘어도 자리가 바뀌지 않는다. 아직 없는 닭의 자리는 빈 장대다
   /** @type {{ breed: Breed, btn: HTMLButtonElement }[]} */
   const birds = [];
   const slots = el('div', 'slots');
   BREED_ORDER.slice(0, SLOTS).forEach((breed, n) => {
-    if (!b.mods.breeds.includes(breed)) { const empty = el('i', 'bird empty'); empty.setAttribute('aria-hidden', 'true'); slots.append(empty); return; }
-    const btn = pressButton('bird', () => { sendQ = breed; });
+    if (!b.mods.breeds.includes(breed)) return;
+    // 누르면 값이 적힌 꼬리표가 흔들린다
+    const btn = pressButton('bird', () => { sendQ = breed; btn.classList.remove('tap'); void btn.offsetWidth; btn.classList.add('tap'); });
     // 그림을 두 장 겹친다. 빛바랜 그림 위로, 다시 보낼 수 있게 될수록 제 빛깔의 그림이 발끝에서부터 차오른다
-    const look = `${breed}.${b.mods.form[breed]}.idle`, dim = thumb(look, 0, 46), lit = thumb(look, 0, 46);
+    const look = `${breed}.${b.mods.form[breed]}.idle`, dim = thumb(look, 0, 56), lit = thumb(look, 0, 56);
     dim.classList.add('dim'); lit.classList.add('lit');
-    put(btn, put(el('span', 'bird-art'), dim, lit), el('span', 'bird-name', BREEDS[breed].name),
-      put(el('span', 'bird-cost'), thumb('worm.it', 0, 16), String(BREEDS[breed].cost)), TOUCH ? null : el('span', 'key', String(n + 1)));
+    put(btn, put(el('span', 'bird-art'), dim, lit), put(el('span', 'bird-tag'), put(el('span', 'bird-cost'), thumb('worm.it', 0, 16), String(BREEDS[breed].cost))), TOUCH ? null : el('span', 'key', String(n + 1)));
     btn.setAttribute('aria-label', `${BREEDS[breed].name} 보내기, 모이 ${BREEDS[breed].cost}`);
-    btn.dataset.breed = breed;
+    btn.dataset.breed = breed; btn.style.setProperty('--n', String(n));
     slots.append(btn); birds.push({ breed, btn });
   });
   // 모이통 키우기. 긴 판에서만 나오고, 싸우는 동안 모이를 치러 모이통을 키운다
@@ -135,7 +137,7 @@ export async function openBattle(root, index, onDone) {
   growBtn.hidden = !stage.grow;
   const crowN = el('b', 'crow-n', '');
   const crowBtn = pressButton('crow', () => { crowBuf = 0.35; });
-  put(crowBtn, el('i', 'crow-fill'), el('span', 'crow-name', '울기'), crowN, TOUCH ? null : el('span', 'key', '스페이스'));
+  put(crowBtn, el('i', 'crow-dim'), el('i', 'crow-lit'), el('span', 'crow-name', '울기'), crowN, TOUCH ? null : el('span', 'key', '스페이스'));
   if (!stage.eggs) { crowBtn.classList.add('off'); crowBtn.disabled = true; }   // 쓰지 않는 판에서도 자리는 남겨 두어 다른 것이 밀리지 않게 한다
   const pad = put(el('div', 'pad'), put(el('div', 'left'), growBtn, feed, put(el('div', 'move'), mvL, mvR)), put(el('div', 'send'), flock, slots), crowBtn);
   const sheet = el('div', 'sheet'); sheet.hidden = true;
@@ -264,11 +266,11 @@ export async function openBattle(root, index, onDone) {
   /** @param {string} key @param {string} v @param {(v: string) => void} set */
   const sync = (key, v, set) => { if (shown[key] !== v) { shown[key] = v; set(v); } };
   function syncHud() {
-    sync('coop', Math.max(0, b.coop.hp / b.coop.max).toFixed(3), (v) => { ours.fill.style.transform = `scaleX(${v})`; });
-    sync('den', Math.max(0, b.den.hp / b.den.max).toFixed(3), (v) => { theirs.fill.style.transform = `scaleX(${v})`; });
+    sync('coop', Math.max(0, b.coop.hp / b.coop.max).toFixed(3), (v) => { ours.box.style.setProperty('--v', v); });
+    sync('den', Math.max(0, b.den.hp / b.den.max).toFixed(3), (v) => { theirs.box.style.setProperty('--v', v); });
     sync('feed', String(Math.floor(b.feed)), (v) => { feedN.textContent = v; });
     sync('cap', String(b.cap), (v) => { feedCap.textContent = ' / ' + v; });
-    sync('ff', Math.min(1, b.feed / b.cap).toFixed(2), (v) => { feedFill.style.transform = `scaleX(${v})`; });
+    sync('ff', String(Math.round(Math.min(1, b.feed / b.cap) * 7)), (v) => { feed.style.setProperty('--f', v); });
     sync('full', b.feed >= b.cap - 0.5 ? '1' : '', (v) => feed.classList.toggle('full', !!v));
     if (stage.grow) {
       const cost = growCost(b);

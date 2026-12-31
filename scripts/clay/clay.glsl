@@ -511,6 +511,89 @@ vec2 thing(vec3 p){
   for (int i = 1; i <= 6; i++){ float s = float(i) / 6.0; vec3 b = vec3(-0.7 + 1.4 * s, 0.22 + 0.22 * sin(s * 6.283) + 0.3 * s * s, 0.12 * sin(s * 9.0)); d = smin(d, cone(p, vec4(a, 0.15), vec4(b, 0.15 - 0.03 * s)), 0.05); a = b; }
   return vec2(d, 13.0);
 }
+#elif KIND == 11
+// 화면에 놓는 부품. 닭과 같은 점토로 빚어 같은 빛을 받게 한다.
+// 단추와 팻말은 높이 띄워 세워 놓고 아래에서 올려다보며 굽는다. 그래야 밝은 앞면 아래로 어두운 두께가 보인다.
+// 횃대와 모이통(uVar 6, 7)은 닭처럼 바닥에 놓고 굽는다.
+uniform float uVar;       // 0 둥근 단추, 1 넓은 단추, 2 세모 단추, 3 널판 팻말, 4 막대 틀, 5 막대 속, 6 횃대, 7 모이통, 8 꼬리표
+uniform vec4 uUi;         // 반 너비, 반 높이, 눌린 정도, 갈래(팻말의 끈, 모이통에 담긴 양)
+float rbox2(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+// 납작한 모양을 앞뒤로 두껍게 한다. 모서리는 둥글린다
+float ext(float d2, float z, float hz, float r){ vec2 w = vec2(d2 + r, abs(z) - hz + r); return min(max(w.x, w.y), 0.0) + length(max(w, 0.0)) - r; }
+float h11(float n){ return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
+vec2 thing(vec3 p){
+  float W = uUi.x, H = uUi.y;
+  if (uVar > 5.5 && uVar < 6.5){
+    // 횃대: 두 기둥에 가로로 묶어 놓은 나무 막대
+    float d = cone(p, vec4(-W, 0.88, 0.0, 0.17), vec4(W, 0.92, 0.0, 0.16));
+    vec2 res = vec2(d, 1.0);
+    for (int i = 0; i < 2; i++){ float x = (i == 0 ? -1.0 : 1.0) * (W - 0.55);
+      res = un(res, vec2(cone(p, vec4(x + 0.03, -0.5, -0.16, 0.20), vec4(x, 1.26, -0.16, 0.17)), 1.0));
+      vec3 k = p - vec3(x, 0.90, -0.06); k.xy = rot(0.5) * k.xy; res = un(res, vec2(ell(k, vec3(0.13, 0.33, 0.33)), 3.0));
+      k = p - vec3(x, 0.90, -0.06); k.xy = rot(-0.5) * k.xy; res = un(res, vec2(ell(k, vec3(0.13, 0.33, 0.33)), 3.0)); }
+    return res;
+  }
+  if (uVar > 6.5 && uVar < 7.5){
+    // 모이통: 짧은 다리가 달린 나무 구유. 담긴 만큼 흙과 지렁이가 보인다
+    vec3 q = p - vec3(0.0, 0.50, 0.0);
+    float d = max(box(q, vec3(W, 0.36, 0.56), 0.07), -box(q - vec3(0.0, 0.20, 0.0), vec3(W - 0.15, 0.36, 0.42), 0.05));
+    d += 0.035 * smoothstep(0.05, 0.0, abs(q.y + 0.02));
+    vec2 res = vec2(d * 0.9, 1.0);
+    for (int i = 0; i < 2; i++){ float x = (i == 0 ? -1.0 : 1.0) * (W - 0.6); res = un(res, vec2(box(p - vec3(x, 0.09, 0.0), vec3(0.17, 0.15, 0.62), 0.06), 1.0)); }
+    if (uUi.w > 0.01){
+      res = un(res, vec2(ell(p - vec3(0.0, 0.54, 0.0), vec3(W - 0.22, 0.22 + 0.16 * uUi.w, 0.40)), 2.0));
+      float wd = 1e3;
+      for (int i = 0; i < 7; i++){ float fi = float(i); if (fi > uUi.w * 7.0 - 0.5) break;
+        vec3 a = vec3(-W + 0.45 + fi * (2.0 * W - 1.7) / 6.0, 0.77 + 0.14 * uUi.w + 0.05 * sin(fi * 2.3), 0.20 * sin(fi * 1.7)); vec3 pr = a;
+        for (int j = 1; j <= 4; j++){ float s = float(j) / 4.0; vec3 c = a + vec3(0.8 * s, 0.09 * sin(s * 6.283 + fi) + 0.10 * s * (1.0 - s) * 4.0, 0.18 * sin(s * 5.0 + fi * 2.1)); wd = smin(wd, cone(p, vec4(pr, 0.105), vec4(c, 0.105 - 0.02 * s)), 0.04); pr = c; } }
+      res = un(res, vec2(wd, 13.0));
+    }
+    return res;
+  }
+  vec3 q = p - vec3(0.0, 6.0, 0.0);
+  float hz = mix(0.50, 0.20, uUi.z); q.z += 0.50 - hz;      // 눌리면 얇아지며 뒤로 들어간다
+  if (uVar > 1.5 && uVar < 2.5 && uUi.w > 0.5) q.x = -q.x;      // 왼쪽을 가리키는 세모
+  if (uVar < 2.5){
+    float d2;
+    if (uVar < 0.5) d2 = length(q.xy) - W;
+    else if (uVar < 1.5) d2 = rbox2(q.xy, vec2(W, H), min(H, 0.66));
+    else { float e1 = -q.x - 0.62 * W, e2 = dot(vec2(q.x - 0.98 * W, abs(q.y)), vec2(0.5, 0.866)); d2 = -smin(-e1, -e2, 0.5 * W); }
+    vec2 res = vec2(ext(d2, q.z, hz, 0.15), 1.0);
+    // 둘레에 두른 점토 끈
+    float rim = length(vec2(d2 + 0.21, q.z - hz + 0.03)) - 0.175;
+    return un(res, vec2(rim, 2.0));
+  }
+  if (uVar < 3.5){
+    // 널판 팻말: 가로 널 몇 장을 못으로 이어 붙였다
+    float n = max(1.0, floor(2.0 * H / 0.9 + 0.5)), ph = 2.0 * H / n, fy = (q.y + H) / ph, iy = clamp(floor(fy), 0.0, n - 1.0);
+    float ox = (h11(iy) - 0.5) * 0.22, bd = min(fract(fy), 1.0 - fract(fy)) * ph;
+    float d2 = rbox2(vec2(q.x - ox, q.y), vec2(W, H), 0.12);
+    float d = ext(d2, q.z, 0.22, 0.07) + 0.05 * smoothstep(0.075, 0.0, bd) * step(0.5, n - 0.5) * step(abs(q.y), H - 0.1);
+    vec2 res = vec2(d * 0.85, 1.0);
+    for (int i = 0; i < 6; i++){ float fi = float(i); if (fi > n - 0.5) break; float cy = -H + (fi + 0.5) * ph, o = (h11(fi) - 0.5) * 0.22;
+      res = un(res, vec2(length(vec3(abs(q.x - o) - (W - 0.30), q.y - cy, q.z - 0.22)) - 0.09, 2.0)); }
+    if (uUi.w > 0.5){ vec3 s = vec3(abs(q.x) - W * 0.72, q.y, q.z + 0.05); res = un(res, vec2(cone(s, vec4(0.0, H - 0.25, 0.0, 0.055), vec4(0.0, H + 6.0, 0.0, 0.055)), 3.0));
+      res = un(res, vec2(length(s - vec3(0.0, H - 0.25, 0.26)) - 0.11, 3.0)); }
+    return res;
+  }
+  if (uVar < 4.5){
+    // 막대 틀: 가운데를 길게 파낸 널
+    float d2 = rbox2(q.xy, vec2(W, H), 0.16), ch = rbox2(q.xy, vec2(W - 0.20, H - 0.17), H - 0.17);
+    float d = max(ext(d2, q.z, 0.26, 0.08), -ext(ch, q.z - 0.26, 0.15, 0.03));
+    return vec2(d, ch < 0.03 && q.z < 0.2 ? 11.0 : 1.0);      // 파낸 홈의 바닥은 어둡다
+  }
+  if (uVar < 5.5){
+    // 막대 속: 틀의 홈에 꼭 맞는 점토 가래
+    float d2 = rbox2(q.xy, vec2(W - 0.26, H - 0.23), H - 0.23);
+    return vec2(ext(d2, q.z - 0.20, 0.10, 0.09), 1.0);
+  }
+  // 꼬리표: 구멍에 끈을 꿴 작은 나무 조각
+  vec3 g = q; g.xy = rot(0.07) * g.xy;
+  float d2 = rbox2(g.xy, vec2(W, H), 0.17);
+  float d = max(ext(d2, g.z, 0.13, 0.06), -(length(g.xy - vec2(0.0, H - 0.26)) - 0.09));
+  vec2 res = vec2(d, 1.0);
+  return un(res, vec2(cone(q, vec4(0.0, H - 0.22, 0.02, 0.045), vec4(0.06, H + 6.0, 0.0, 0.045)), 3.0));
+}
 #elif KIND == 10
 // 구렁이: 몸을 따라가는 점 스물넷을 이어 빚는다. 마지막 점에 머리가 달린다
 uniform vec4 uS[24];
@@ -548,6 +631,9 @@ vec2 map(vec3 p){
 #else
 #if KIND == 6 || KIND == 7
   vec3 bc = vec3(0.0, 6.0, -5.0), bs = vec3(60.0, 30.0, 30.0);
+#elif KIND == 11
+  bool low = uVar > 5.5 && uVar < 7.5;      // 바닥에 놓는 횃대와 모이통. 나머지는 높이 띄워 세운다
+  vec3 bc = low ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 6.6, 0.0), bs = low ? vec3(6.4, 1.7, 1.2) : vec3(8.8, 5.8, 1.3);
 #elif KIND >= 4
   vec3 bc = vec3(0.0, 1.8, 0.0), bs = vec3(3.4, 2.6, 1.8);
 #else
@@ -566,7 +652,7 @@ vec2 map(vec3 p){
 #else
     r = thing(b);
 #endif
-    if (r.x < 0.12 && r.y != 5.0 && !(KIND == 10 && r.y == 13.0)){
+    if (r.x < 0.12 && r.y != 5.0 && !(KIND == 10 && r.y == 13.0) && !(KIND == 11 && r.y == 3.0)){
       // 손으로 주무른 울퉁불퉁함
       vec3 s = b + uBoil * 7.3;
       r.x += (vnoise(b * 2.3) - 0.5) * 0.066 + (vnoise(b * 5.2 + 3.0) - 0.5) * 0.026 + (vnoise(s * 3.1) - 0.5) * 0.020 + (vnoise(s * 8.0) - 0.5) * 0.012;
@@ -663,6 +749,9 @@ vec3 albedo(vec3 p, float id, out float gloss){
 #if KIND == 5
   if (id == 1.0) c = mix(c, vec3(0.012, 0.008, 0.007), smoothstep(0.02, -0.02, denHole(b) - 0.02) * smoothstep(1.55, 0.75, b.z));
 #endif
+#if KIND == 11
+  if (id == 1.0 && uVar > 2.5 && (uVar < 4.5 || uVar > 5.5)) c *= 0.90 + 0.13 * sin(b.y * 9.0 + vnoise(b * vec3(0.5, 3.0, 3.0)) * 5.0);
+#endif
 #if KIND == 10
   if (id == 1.0){
     // 가장 가까운 마디를 찾아 몸을 따라 띠를 두르고, 배는 밝게 칠한다
@@ -748,7 +837,7 @@ void main(){
   vec2 jit = vec2(rnd() + rnd(), rnd() + rnd()) * 0.75 - 0.75 + 0.5;
   vec2 xy = (px + jit - uCell * 0.5) * uScale;
   vec3 fw = normalize(vec3(0.0, -sin(uTilt), -cos(uTilt))), up = vec3(0.0, cos(uTilt), -sin(uTilt)), rt = vec3(1.0, 0.0, 0.0);
-  vec3 ro = vec3(uLook, 0.0) + rt * xy.x + up * xy.y - fw * (KIND == 6 || KIND == 7 ? 24.0 : 14.0), rd = fw;
+  vec3 ro = vec3(uLook, 0.0) + rt * xy.x + up * xy.y - fw * (KIND == 6 || KIND == 7 ? 24.0 : (KIND == 11 ? 5.0 : 14.0)), rd = fw;
 
   vec3 col = vec3(0.0), thr = vec3(1.0); float alpha = 1.0;
 #if KIND == 7

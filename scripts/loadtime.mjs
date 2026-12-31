@@ -17,7 +17,8 @@ const CASES = [
 ];
 
 const server = await serve(PORT);
-const browser = await chromium.launch();
+// 대신 싸워 보는 동안 게임 소리가 스피커로 나오지 않게 끈다
+const browser = await chromium.launch({ args: ['--mute-audio'] });
 const sec = (/** @type {number} */ ms) => (ms / 1000).toFixed(1) + '초';
 for (const c of CASES) {
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });

@@ -34,6 +34,7 @@ const tapWorld = async (p, fx, fy) => {
 /** 손가락으로 지렁이 밭을 눌러 가고, 병아리를 보내고, 오른쪽 단추를 누르고 있어 본다 @param {import('playwright').Page} p */
 const touchPlay = async (p) => {
   await fight(p, 2900);
+  await p.waitForSelector('.card.gone');   // 판의 이름이 걷히기 전에 누르면 소개만 건너뛰고 수탉은 가지 않는다
   await tapWorld(p, 0.5, 0.7);   // 판을 시작하면 첫 지렁이 밭이 화면 가운데에 온다
   await hintHas(p, '모이가 모였으면');
   await p.locator('.bird').first().tap(); await p.waitForTimeout(1200); await p.locator('.bird').first().tap();
@@ -188,7 +189,8 @@ const measure = () => {
 
 const want = process.argv.slice(2);
 const server = await serve(PORT);
-const browser = await chromium.launch();
+// 대신 싸워 보는 동안 게임 소리가 스피커로 나오지 않게 끈다
+const browser = await chromium.launch({ args: ['--mute-audio'] });
 let bad = 0;
 if (stale()) { console.log('[문제] 글자 목록이 낡았습니다. node scripts/glyphs.mjs 를 돌려 주세요.'); bad++; }
 for (const sc of SCENES) {

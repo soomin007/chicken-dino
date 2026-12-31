@@ -4,7 +4,7 @@
 import { el, button, put, words, icon, at, josa } from './dom.js';
 import { STAGES, UPGRADES, FOES, modsOf, foesOf } from './sim/data.js';
 import { save, store, wipe, winCount } from './save.js';
-import { draw, drawBg, thumb, px, ready, frame, filesFor, prefetch } from './assets.js';
+import { draw, drawBg, thumb, px, ready, frame, filesFor, prefetch, UI_BATTLE } from './assets.js';
 import { roosterMask, battleLooks, ownerOf, coopLook, ROOSTER_BIT, COOP_BIT } from './looks.js';
 import * as sound from './sound.js';
 
@@ -122,7 +122,7 @@ export function openMap(root, o) {
   root.replaceChildren(screen);
 
   // 고른 굴의 싸움에 나올 그림을 조용히 미리 받아 둔다
-  const ahead = () => { const r = rooms[picked]; if (r && r.open) prefetch(filesFor(battleLooks(r.stage, save.owned), [r.stage.scene])); };
+  const ahead = () => { const r = rooms[picked]; if (r && r.open) prefetch([...filesFor(battleLooks(r.stage, save.owned), [r.stage.scene]), ...UI_BATTLE]); };
   ahead(); live = true;
 
   // 땅속 그림. 굴과 통로를 한 번에 그려서 테두리가 끊기지 않게 한다

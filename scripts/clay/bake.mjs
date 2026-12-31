@@ -17,7 +17,7 @@ export const OUT = (process.env.CLAY_OUT ?? fileURLToPath(new URL('out/', here))
 mkdirSync(OUT + 'walk', { recursive: true });
 
 export async function open() {
-  const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const b = await chromium.launch({ channel: 'chromium', args: ['--mute-audio', '--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const p = await b.newPage();
   p.on('console', (m) => { if (!m.text().includes('GPU stall')) console.log('  ', m.text().slice(0, 1800)); }); p.on('pageerror', (e) => console.log('오류', e.message.slice(0, 1800)));
   await p.setContent('<canvas id=c width=16 height=16></canvas>');
