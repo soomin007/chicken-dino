@@ -29,7 +29,7 @@ export async function logoSdf(page, shape) {
     const L = [layer(), layer(), layer()];
     // 글자마다 놓는 법: 기울기(도), 아래로 비킨 정도(단위), 크기
     const POSE = [[-8, 0.06, 1.0], [6, -0.15, 0.95], [-5, 0.12, 1.0], [7, -0.06, 1.04]];
-    const GAP = 0.0 * S, TAIL = 1.15 * S;
+    const GAP = 0.0 * S, TAIL = 1.5 * S;
     const ms = [...TEXT].map((chr, i) => {
       const m = L[0].measureText(chr), k = /** @type {number[]} */ (POSE[i])[2];
       return { chr, k, adv: m.width * k, asc: m.actualBoundingBoxAscent * k, desc: m.actualBoundingBoxDescent * k, l: m.actualBoundingBoxLeft * k, r: m.actualBoundingBoxRight * k, cx: 0, cy: 0 };
@@ -52,15 +52,31 @@ export async function logoSdf(page, shape) {
         g.beginPath(); g.arc(m.cx + /** @type {number} */ (px), m.cy + /** @type {number} */ (py), /** @type {number} */ (br) * EM, 0, Math.PI * 2); g.fill();
       }
     }
-    // 꼬리: 끝 글자의 오른쪽 아래에서 나와 위로 말려 올라간다. 뿌리는 굵고 끝은 가늘다
+    // 꼬리: 끝 글자 'ㅏ'의 곁줄기(오른쪽으로 내민 짧은 획)가 그대로 길게 뻗어 꼬리가 된다.
+    // 전에는 글자의 오른쪽 아래에서 따로 나와서 곁줄기가 둘인 '랴'처럼 읽혔다 [사용자 2026-12-31 지적]
     {
       const m = /** @type {typeof ms[0]} */ (ms[3]), deg = /** @type {number[]} */ (POSE[3])[0], g = /** @type {CanvasRenderingContext2D} */ (L[1]);
-      const [sx, sy] = rotate(deg, (m.l + m.r) / 2 - 0.13 * EM, (m.asc + m.desc) / 2 - 0.15 * EM);
-      const P = [[0, 0], [0.62, 0.50], [1.58, 0.42], [1.30, -0.92]].map(([a, b]) => [m.cx + /** @type {number} */ (sx) + /** @type {number} */ (a) * S, m.cy + /** @type {number} */ (sy) + /** @type {number} */ (b) * S]);
-      for (let n = 0; n <= 120; n++) {
-        const t = n / 120, u = 1 - t, w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+      // 곁줄기를 글자의 화소에서 찾는다: 가장 오른쪽까지 닿는 줄들의 가운데가 곁줄기의 높이다
+      const c = document.createElement('canvas'); c.width = c.height = Math.ceil(EM * 1.6);
+      const q = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: true }));
+      q.fillStyle = '#fff'; q.font = `${EM}px "Bagel Fat One"`; q.textAlign = 'center'; q.textBaseline = 'alphabetic';
+      const mm = q.measureText(m.chr), ox = c.width / 2, oy = c.height / 2;
+      q.fillText(m.chr, ox + (mm.actualBoundingBoxLeft - mm.actualBoundingBoxRight) / 2, oy + (mm.actualBoundingBoxAscent - mm.actualBoundingBoxDescent) / 2);
+      const d = q.getImageData(0, 0, c.width, c.height).data, ink = (/** @type {number} */ x2, /** @type {number} */ y2) => /** @type {number} */ (d[(y2 * c.width + x2) * 4 + 3]) > 127;
+      let maxX = 0; const right = new Int32Array(c.height).fill(-1);
+      for (let y2 = 0; y2 < c.height; y2++) for (let x2 = c.width - 1; x2 >= 0; x2--) if (ink(x2, y2)) { right[y2] = x2; if (x2 > maxX) maxX = x2; break; }
+      let y0 = -1, y1 = -1;
+      for (let y2 = 0; y2 < c.height; y2++) if (/** @type {number} */ (right[y2]) >= maxX - 0.03 * EM) { if (y0 < 0) y0 = y2; y1 = y2; }
+      const yc = Math.round((y0 + y1) / 2), xs = Math.round(maxX - 0.09 * EM);
+      // 곁줄기의 굵기는 둥근 끝에서 조금 들어온 곳에서 잰다
+      let up = yc, dn = yc; while (up > 0 && ink(xs, up - 1)) up--; while (dn < c.height - 1 && ink(xs, dn + 1)) dn++;
+      const r0 = ((dn - up) / 2) * m.k, tx = (maxX - ox) * m.k, ty = ((up + dn) / 2 - oy) * m.k;
+      // 곁줄기의 끝에서 그 방향 그대로 뻗다가 살짝 처지고, 끝이 위로 말린다. 곁줄기를 다 덮을 때까지는 같은 굵기이고 그 뒤로 가늘어진다
+      const P = [[-0.3, 0], [0.62, 0], [1.5, 0.56], [1.42, -0.5]].map(([a, b]) => { const [px, py] = rotate(deg, tx + /** @type {number} */ (a) * S, ty + /** @type {number} */ (b) * S); return [m.cx + /** @type {number} */ (px), m.cy + /** @type {number} */ (py)]; });
+      for (let n = 0; n <= 160; n++) {
+        const t = n / 160, u = 1 - t, w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
         const px = w.reduce((s, k, i) => s + k * /** @type {number[]} */ (P[i])[0], 0), py = w.reduce((s, k, i) => s + k * /** @type {number[]} */ (P[i])[1], 0);
-        g.beginPath(); g.arc(px, py, (0.29 - 0.235 * Math.pow(t, 0.8)) * S, 0, Math.PI * 2); g.fill();
+        const v = Math.max(0, (t - 0.2) / 0.8); g.beginPath(); g.arc(px, py, 1.04 * r0 - (1.04 * r0 - 0.05 * S) * Math.pow(v, 0.9), 0, Math.PI * 2); g.fill();
       }
     }
     /** 가장 가까운 "안쪽" 점까지의 거리 @param {Uint8Array} inside @param {number} w @param {number} h */

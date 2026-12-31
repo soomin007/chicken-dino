@@ -98,7 +98,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .map-head button { pointer-events: auto; }
 .title { flex: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.7rem; }
 /* 제목은 점토로 구운 그림이다(scripts/clay/logo.mjs). 글자는 화면을 읽어 주는 도구를 위해 남겨 두고 보이지 않게 한다 */
-.title h1 { flex: none; width: 9.6rem; aspect-ratio: 1095 / 356; margin: -0.15rem 0 0 -0.3rem; font-size: 0; background: url(assets/ui/logo.webp) center / contain no-repeat;
+.title h1 { flex: none; width: 9.6rem; aspect-ratio: 1147 / 356; margin: -0.15rem 0 0 -0.3rem; font-size: 0; background: url(assets/ui/logo.webp) center / contain no-repeat;
   filter: drop-shadow(0 0.2rem 0.15rem rgba(12, 6, 2, 0.4)); transform: rotate(-1.5deg); }
 .sub { font-size: 0.86rem; color: var(--paper); text-shadow: var(--outline); }
 /* 옆의 굴로 넘기는 단추. 굴이 놓이는 높이의 한가운데에 둔다 */
@@ -310,7 +310,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .tale.fresh { animation: fresh 0.26s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .tale-row .late { animation: drop 0.3s 0.55s backwards; }
 .skip { --bh: 2.9rem; position: absolute; z-index: 3; top: calc(0.6rem + var(--safe-t)); right: calc(0.9rem + var(--safe-r)); font-size: 1rem; }
-.logo { position: absolute; z-index: 2; left: 0; right: 0; top: calc(0.5rem + var(--safe-t)); width: min(27rem, 56%); aspect-ratio: 1095 / 356; margin: 0 auto;
+.logo { position: absolute; z-index: 2; left: 0; right: 0; top: calc(0.5rem + var(--safe-t)); width: min(27rem, 56%); aspect-ratio: 1147 / 356; margin: 0 auto;
   background: url(assets/ui/logo.webp) center / contain no-repeat; filter: drop-shadow(0 0.5rem 0.35rem rgba(12, 6, 2, 0.45)); transform: rotate(-2deg); }
 .logo.slam { animation: slam 0.5s cubic-bezier(0.3, 1.4, 0.5, 1); }
 @keyframes fresh { 0% { transform: translateY(0.5rem) scale(0.97); opacity: 0.3; } }
