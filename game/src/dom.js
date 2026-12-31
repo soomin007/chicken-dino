@@ -20,7 +20,7 @@ export function button(cls, text, onTap) {
   return b;
 }
 
-/** @param {HTMLElement} parent @param {...(HTMLElement|string|null)} kids @returns {HTMLElement} */
+/** @param {HTMLElement} parent @param {...(Element|string|null)} kids @returns {HTMLElement} */
 export function put(parent, ...kids) {
   for (const k of kids) if (k !== null) parent.append(k);
   return parent;
@@ -43,6 +43,8 @@ const ICONS = {
   close: 'M6 6 L18 18 M18 6 L6 18',
   sound: 'M4 10 H8 L13 6 V18 L8 14 H4 Z M16.5 9 Q19 12 16.5 15',
   mute: 'M4 10 H8 L13 6 V18 L8 14 H4 Z M16 9.5 L21 14.5 M21 9.5 L16 14.5',
+  lock: 'M8 11 V8 A4 4 0 0 1 16 8 V11 M6.5 11 H17.5 V19.5 H6.5 Z',
+  check: 'M5 12.5 L10 17.5 L19 7',
 };
 
 /** 글자 대신 쓰는 작은 그림. @param {keyof typeof ICONS} name @returns {SVGSVGElement} */
@@ -55,6 +57,18 @@ export function icon(name) {
   s.append(p);
   return s;
 }
+
+/**
+ * 눌린 자리를 그 요소의 왼쪽 위에서 잰다. 폰을 세워 들어 화면을 돌려 그린 때에도 맞는 자리를 돌려준다.
+ * @param {{ clientX: number, clientY: number }} e @param {Element} elem
+ */
+export function at(e, elem) {
+  const r = elem.getBoundingClientRect();
+  return document.documentElement.classList.contains('turned') ? { x: e.clientY - r.top, y: r.right - e.clientX } : { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+/** 화면 요소를 키우는 배율. main.js 가 가로 화면의 크기에 맞춰 html 의 글자 크기로 정해 둔다 */
+export function scale() { return (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16; }
 
 /** 손가락으로 쓰는 화면인가. 글쇠 안내를 보일지 정할 때 쓴다 */
 export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;

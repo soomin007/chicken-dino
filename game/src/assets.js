@@ -1,5 +1,6 @@
 // @ts-check
 // 구운 점토 그림을 불러오고 그린다. 그림의 자리는 assets/atlas.json 에 적혀 있다.
+import { scale } from './dom.js';
 
 /**
  * @typedef {[number, number, number, number, number, number, number]} Frame  장 번호, x, y, 너비, 높이, 발 디딘 자리 x, y
@@ -129,8 +130,8 @@ export function bgOf(scene) { return atlas.bg[scene] ?? null; }
  */
 export function thumb(name, i, size, need) {
   const c = document.createElement('canvas');
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  c.width = c.height = Math.round(size * dpr); c.style.width = c.style.height = size + 'px'; c.className = 'thumb';
+  const dpr = Math.min(2, window.devicePixelRatio || 1) * Math.max(1, scale());
+  c.width = c.height = Math.round(size * dpr); c.style.width = c.style.height = size / 16 + 'rem'; c.className = 'thumb';
   const paint = () => {
     const f = frame(name, i), g = c.getContext('2d'); if (!f || !g) return;
     // 발 디딘 자리를 가운데 아래에 두고 몸이 칸을 채우게 한다. 오른쪽으로 길게 드리운 그림자는 잘려도 된다

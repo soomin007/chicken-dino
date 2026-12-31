@@ -1,6 +1,7 @@
 // @ts-check
 // 싸움을 그린다. 규칙(sim)의 상태를 읽기만 하고 바꾸지 않는다.
 import { draw, drawBg, px, count, frame } from './assets.js';
+import { scale } from './dom.js';
 import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R } from './sim/data.js';
 
 /**
@@ -13,8 +14,8 @@ import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R } from './sim/data.js';
 
 /** 한 걸음 주기에 가는 거리. 발이 미끄러지지 않게 걷는 그림을 간 거리에 맞춘다 */
 const STRIDE = { chick: 1.5, fighter: 2.2, hen: 1.8, weasel: 3.0 };
-const FONT = 'Jua, "Gowun Dodum", sans-serif';
-const CREAM = '#fbf3dc', INK = '#2b1d14', RED = '#d8412f', GOLD = '#ffd678';
+const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+const CREAM = '#fbf2d8', INK = '#2c1a10', RED = '#c93a25', GOLD = '#f5c236';
 
 /**
  * @param {HTMLCanvasElement} canvas 세상을 그릴 곳
@@ -24,7 +25,7 @@ export function createView(canvas, mini) {
   const got = canvas.getContext('2d'), gotMini = mini.getContext('2d');
   if (!got || !gotMini) throw new Error('이 브라우저에서는 그림을 그릴 수 없습니다');
   const ctx = got, mctx = gotMini;
-  let W = 0, H = 0, dpr = 1, s = 40, gy = 0, k = 1;
+  let W = 0, H = 0, dpr = 1, s = 40, gy = 0, k = 1, ui = 1;
   let camX = 0, lead = 0, clock = 0, shake = 0, mask = 0;
   let coopHit = -9, denHit = -9, roosterHit = -9, downFrom = 0, endT = -1, prevRooster = 0, lastDirt = 0;
   /** @type {number|null} 가운데에 둘 자리. 판을 시작할 때 굴에서 닭장까지 훑어 보일 때 쓴다 */
@@ -43,14 +44,15 @@ export function createView(canvas, mini) {
   const ROOSTER_ROW = 0.55;
 
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(2, window.devicePixelRatio || 1); ui = scale();
     W = canvas.clientWidth; H = canvas.clientHeight;
     if (!W || !H) return;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     // 가로로는 14에서 26단위가 보이게 한다
     s = Math.max(W / 26, Math.min(W / 14, H / 15));
     k = s / px();
-    const below = Math.min(3.1, Math.max(2.2, (H / s) * 0.26));
+    // 아래쪽 단추들이 닭들의 발을 가리지 않게 바닥줄을 넉넉히 올려 둔다
+    const below = Math.min(3.9, Math.max(2.8, (H / s) * 0.34));
     gy = Math.round(H - below * s);
     mini.width = Math.max(1, Math.round(mini.clientWidth * dpr)); mini.height = Math.max(1, Math.round(mini.clientHeight * dpr));
   }
@@ -229,38 +231,41 @@ export function createView(canvas, mini) {
     }
   }
 
-  /** 화면 밖에 있는 알을 가장자리에 알린다 @param {Battle} b */
+  /** 화면 밖에 있는 알을 가장자리에 알린다. 테이프 쪽지처럼 그린다 @param {Battle} b */
   function edges(b) {
     let l = 0, r = 0, hotL = false, hotR = false;
     for (const e of b.eggs) { const X = sx(e.x); if (X < -10) { l++; hotL ||= !!e.by; } else if (X > W + 10) { r++; hotR ||= !!e.by; } }
-    const y = gy - 1.3 * s;
+    const y = gy - 1.3 * s, u = ui;
     /** @param {number} x @param {number} n @param {boolean} hot @param {number} dir */
-    const pill = (x, n, hot, dir) => {
-      ctx.fillStyle = hot ? RED : INK; ctx.globalAlpha = hot ? 0.75 + 0.2 * Math.sin(clock * 10) : 0.72;
-      ctx.beginPath(); ctx.roundRect(x - 30, y - 17, 60, 34, 17); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(x + dir * 30, y - 8); ctx.lineTo(x + dir * 40, y); ctx.lineTo(x + dir * 30, y + 8); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
-      draw(ctx, 'egg.chick.whole', 0, x - 11, y + 11, 22 / 34);
-      ctx.font = `17px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = CREAM; ctx.fillText(String(n), x + 12, y + 1);
+    const note = (x, n, hot, dir) => {
+      const blink = hot && Math.sin(clock * 10) > 0;
+      ctx.lineJoin = 'round'; ctx.lineWidth = 2.6 * u; ctx.strokeStyle = INK; ctx.fillStyle = blink ? RED : CREAM;
+      ctx.beginPath(); ctx.moveTo(x - dir * 30 * u, y - 17 * u); ctx.lineTo(x + dir * 28 * u, y - 17 * u); ctx.lineTo(x + dir * 42 * u, y); ctx.lineTo(x + dir * 28 * u, y + 17 * u); ctx.lineTo(x - dir * 30 * u, y + 17 * u); ctx.closePath(); ctx.fill(); ctx.stroke();
+      draw(ctx, 'egg.chick.whole', 0, x - dir * 12 * u, y + 11 * u, (22 / 34) * u);
+      ctx.font = `${Math.round(18 * u)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = blink ? CREAM : INK; ctx.fillText(String(n), x + dir * 12 * u, y + 1);
     };
-    if (l) pill(46, l, hotL, -1);
-    if (r) pill(W - 46, r, hotR, 1);
+    if (l) note(48 * u, l, hotL, -1);
+    if (r) note(W - 48 * u, r, hotR, 1);
   }
 
-  /** @param {Battle} b @param {number} rx */
+  /** 판 전체를 끈 한 가닥에 꿴 구슬처럼 줄여 보인다 @param {Battle} b @param {number} rx */
   function drawMini(b, rx) {
     const w = mini.width, h = mini.height; if (w < 8) return;
-    const pad = 9 * dpr, sc = (w - pad * 2) / b.stage.length, mx = (/** @type {number} */ x) => pad + x * sc, base = h - 5 * dpr;
-    mctx.clearRect(0, 0, w, h);
-    mctx.fillStyle = 'rgba(43,29,20,0.78)'; mctx.beginPath(); mctx.roundRect(0, 0, w, h, h / 2); mctx.fill();
-    mctx.fillStyle = 'rgba(251,243,220,0.22)'; mctx.fillRect(pad, base, w - pad * 2, 1.5 * dpr);
-    for (const p of b.patches) { const ph = (2 + 5 * (p.left / p.cap)) * dpr; mctx.fillStyle = p.left > 0 ? '#e8998c' : 'rgba(232,153,140,0.3)'; mctx.fillRect(mx(p.x - PATCH_R), base - ph, PATCH_R * 2 * sc, ph); }
+    const q = dpr * ui, pad = 12 * q, sc = (w - pad * 2) / b.stage.length, mx = (/** @type {number} */ x) => pad + x * sc, base = h - 7 * q;
+    mctx.clearRect(0, 0, w, h); mctx.lineJoin = 'round'; mctx.lineCap = 'round';
+    /** @param {string} fill @param {number} [line] */
+    const inked = (fill, line = 1.5) => { mctx.fillStyle = fill; mctx.fill(); mctx.strokeStyle = INK; mctx.lineWidth = line * q; mctx.stroke(); };
+    mctx.strokeStyle = INK; mctx.lineWidth = 5 * q; mctx.beginPath(); mctx.moveTo(pad, base); mctx.lineTo(w - pad, base); mctx.stroke();
+    mctx.strokeStyle = '#e6cf9f'; mctx.lineWidth = 2 * q; mctx.beginPath(); mctx.moveTo(pad, base); mctx.lineTo(w - pad, base); mctx.stroke();
+    for (const p of b.patches) { const ph = (4 + 5 * (p.left / p.cap)) * q; mctx.beginPath(); mctx.roundRect(mx(p.x - PATCH_R), base - ph, PATCH_R * 2 * sc, ph + 2 * q, 2 * q); inked(p.left > 0 ? '#f0a08f' : '#8b6a55'); }
     // 지금 화면에 보이는 곳
-    const half = W / (2 * s); mctx.strokeStyle = 'rgba(251,243,220,0.55)'; mctx.lineWidth = dpr; mctx.strokeRect(mx(Math.max(0, camX - half)), 2 * dpr, Math.min(w - pad * 2, half * 2 * sc), h - 4 * dpr);
-    mctx.fillStyle = '#9cc46a'; mctx.fillRect(mx(b.coop.x) - 4 * dpr, base - 9 * dpr, 8 * dpr, 9 * dpr);
-    mctx.fillStyle = '#b0623f'; mctx.beginPath(); mctx.arc(mx(b.den.x), base, 7 * dpr, Math.PI, 0); mctx.fill();
-    for (const u of b.units) { mctx.fillStyle = u.side === 'us' ? '#fbf3dc' : '#ff7a5c'; mctx.beginPath(); mctx.arc(mx(u.x), base - (u.side === 'us' ? 3 : 4) * dpr, 2 * dpr, 0, 7); mctx.fill(); }
-    for (const e of b.eggs) { if (e.by && Math.sin(clock * 12) < 0) continue; mctx.fillStyle = '#ffffff'; mctx.strokeStyle = e.by ? RED : INK; mctx.lineWidth = dpr; mctx.beginPath(); mctx.ellipse(mx(e.x), base - 8 * dpr, 2.4 * dpr, 3.2 * dpr, 0, 0, 7); mctx.fill(); mctx.stroke(); }
-    if (b.rooster.state !== 'down' || b.stage.eggs) { const x = mx(rx), y = base - 11 * dpr; mctx.fillStyle = GOLD; mctx.strokeStyle = INK; mctx.lineWidth = dpr; mctx.beginPath(); mctx.moveTo(x, y + 6 * dpr); mctx.lineTo(x - 4.5 * dpr, y - 2 * dpr); mctx.lineTo(x + 4.5 * dpr, y - 2 * dpr); mctx.closePath(); mctx.fill(); mctx.stroke(); }
+    const half = W / (2 * s), vx = mx(Math.max(0, camX - half)), vw = Math.min(w - pad * 2, half * 2 * sc);
+    for (const [col, lw] of /** @type {[string, number][]} */ ([[INK, 4], [CREAM, 1.8]])) { mctx.strokeStyle = col; mctx.lineWidth = lw * q; mctx.beginPath(); mctx.roundRect(vx, 3 * q, vw, h - 6 * q, 4 * q); mctx.stroke(); }
+    mctx.beginPath(); mctx.roundRect(mx(b.coop.x) - 5 * q, base - 11 * q, 10 * q, 12 * q, 2 * q); inked('#84b749');
+    mctx.beginPath(); mctx.arc(mx(b.den.x), base + q, 7.5 * q, Math.PI, 0); mctx.closePath(); inked('#e06a48');
+    for (const u of b.units) { mctx.beginPath(); mctx.arc(mx(u.x), base - (u.side === 'us' ? 3 : 4) * q, 2.6 * q, 0, 7); inked(u.side === 'us' ? CREAM : '#ff8a66', 1); }
+    for (const e of b.eggs) { if (e.by && Math.sin(clock * 12) < 0) continue; mctx.beginPath(); mctx.ellipse(mx(e.x), base - 9 * q, 2.8 * q, 3.6 * q, 0, 0, 7); mctx.fillStyle = '#ffffff'; mctx.fill(); mctx.strokeStyle = e.by ? RED : INK; mctx.lineWidth = 1.3 * q; mctx.stroke(); }
+    if (b.rooster.state !== 'down' || b.stage.eggs) { const x = mx(rx), y = base - 13 * q; mctx.beginPath(); mctx.moveTo(x, y + 7 * q); mctx.lineTo(x - 5.5 * q, y - 2.5 * q); mctx.lineTo(x + 5.5 * q, y - 2.5 * q); mctx.closePath(); inked(GOLD); }
   }
 
   /**
@@ -337,8 +342,8 @@ export function createView(canvas, mini) {
     setFocus(x) { focus = x; },
     /** @param {number|null} x */
     setTarget(x) { target = x; },
-    /** 화면의 가로 자리를 세상의 자리로 바꾼다 @param {number} clientX */
-    worldX(clientX) { const rect = canvas.getBoundingClientRect(); return camX + (clientX - rect.left - W / 2) / s; },
+    /** 그림의 왼쪽 끝에서 잰 가로 자리를 세상의 자리로 바꾼다 @param {number} localX */
+    worldX(localX) { return camX + (localX - W / 2) / s; },
     /** 처음 그릴 때 화면을 수탉이 있는 곳에 바로 둔다 @param {Battle} b */
     jump(b) { prevRooster = b.rooster.x; camX = b.rooster.x; },
   };

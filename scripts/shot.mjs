@@ -1,6 +1,7 @@
 // 게임을 실제 브라우저에 띄워 화면을 찍고, 오류와 글씨 겹침을 잰다.
 //   node scripts/shot.mjs [장면 이름...]      장면 이름을 주지 않으면 모두 찍는다
 //   SHOT_OUT=폴더 로 그림을 둘 곳을 바꾼다. 기본은 scripts/out/shots/
+// 게임은 가로 화면 하나만 쓴다. phone 은 폰을 세워 든 채라서 화면을 옆으로 돌려 그리는 경우이고, tall 은 세로로 긴 컴퓨터 창이다.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { serve } from './serve.mjs';
@@ -8,28 +9,58 @@ import { serve } from './serve.mjs';
 const OUT = (process.env.SHOT_OUT ?? new URL('./out/shots/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')).replace(/\\/g, '/').replace(/\/?$/, '/');
 mkdirSync(OUT, { recursive: true });
 const PORT = 4873, KEY = 'chicken-dino-demo-1';
-const SIZES = { phone: [390, 844], small: [320, 640], wide: [844, 390], desk: [1440, 900] };
+const SIZES = { phone: [390, 844], wide: [844, 390], small: [667, 375], tiny: [568, 320], desk: [1440, 900], tall: [800, 900] };
+const TOUCH = { phone: true, wide: true, small: true, tiny: true, desk: false, tall: false };
 const seenAll = { intro: true, 'y-move': true, 'y-send': true, 'y-goal': true, 'y-peck': true, 'y-full': true, 'm-egg': true, 'm-crow': true, 'm-steal': true, 'm-rest': true, 'm-down': true, 'w-fat': true };
+
+/** 고른 굴로 싸우러 가서 처음 훑어 보이는 것이 끝날 때까지 기다린다 @param {import('playwright').Page} p @param {number} wait */
+const fight = async (p, wait) => { await p.click('.go'); await p.waitForSelector('.battle'); await p.waitForTimeout(wait); };
+/** 안내 문구에 이 말이 뜰 때까지 기다린다 @param {import('playwright').Page} p @param {string} text */
+const hintHas = (p, text) => p.waitForFunction((t) => { const h = document.querySelector('.hint'); return !!h && !h.hasAttribute('hidden') && (h.textContent ?? '').includes(t); }, text, { timeout: 12000 });
+/** 그림 속의 한 곳을 손가락으로 누른다. 화면을 돌려 그린 때에도 같은 곳을 누른다 @param {import('playwright').Page} p @param {number} fx @param {number} fy 그림의 가로세로에서 차지하는 자리(0에서 1) */
+const tapWorld = async (p, fx, fy) => {
+  const box = await p.locator('.world').boundingBox(); if (!box) throw new Error('세상이 안 보임');
+  const turned = await p.evaluate(() => document.documentElement.classList.contains('turned'));
+  if (turned) await p.touchscreen.tap(box.x + box.width * (1 - fy), box.y + box.height * fx);
+  else await p.touchscreen.tap(box.x + box.width * fx, box.y + box.height * fy);
+};
+/** 손가락으로 지렁이 밭을 눌러 가고, 병아리를 보내고, 오른쪽 단추를 누르고 있어 본다 @param {import('playwright').Page} p */
+const touchPlay = async (p) => {
+  await fight(p, 2900);
+  await tapWorld(p, 0.5, 0.7);   // 판을 시작하면 첫 지렁이 밭이 화면 가운데에 온다
+  await hintHas(p, '모이가 모이면');
+  await p.locator('.bird').first().tap(); await p.waitForTimeout(1200); await p.locator('.bird').first().tap();
+  await hintHas(p, '오른쪽 끝의');
+  const before = await p.evaluate(() => document.querySelector('.mv-r')?.classList.contains('held'));
+  await p.locator('.mv-r').dispatchEvent('pointerdown', { pointerId: 7, bubbles: true }); await p.waitForTimeout(400);
+  const during = await p.evaluate(() => document.querySelector('.mv-r')?.classList.contains('held'));
+  await p.locator('.mv-r').dispatchEvent('pointerup', { pointerId: 7, bubbles: true });
+  if (before || !during) throw new Error('오른쪽 단추가 눌린 채로 있지 않음');
+};
 
 /**
  * 장면: 이름, 화면 크기, 미리 넣어 둘 저장, 주소 뒤에 붙일 것, 찍기 전에 할 일
  * @type {{ name: string, size: keyof typeof SIZES, save?: object, query?: string, run: (page: import('playwright').Page) => Promise<void> }[]}
  */
 const SCENES = [
-  { name: 'intro-phone', size: 'phone', run: async () => {} },
-  { name: 'map-phone', size: 'phone', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async () => {} },
+  { name: 'intro-wide', size: 'wide', run: async () => {} },
+  { name: 'intro-tiny', size: 'tiny', run: async () => {} },
+  { name: 'map-wide', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async () => {} },
+  { name: 'map-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { await p.locator('.room.deep').tap(); await p.waitForTimeout(300); } },
   { name: 'map-desk', size: 'desk', save: { wins: { yard: true, mouth: true }, bones: 5, owned: { chickTail: true }, seen: { intro: true } }, run: async () => {} },
-  { name: 'shop-phone', size: 'phone', save: { wins: { yard: true, mouth: true }, bones: 4, owned: { chickTail: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); } },
-  { name: 'shop-small', size: 'small', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); } },
-  { name: 'yard-start-desk', size: 'desk', save: { seen: { intro: true } }, run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(4200); } },
-  { name: 'yard-start-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(4200); } },
-  { name: 'yard-fight-wide', size: 'wide', save: { seen: seenAll }, query: '?bot=full&speed=4', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2600 + 7000); } },
-  { name: 'mouth-fight-desk', size: 'desk', save: { wins: { yard: true }, owned: { chickTail: true }, seen: { ...seenAll, 'm-crow': false } }, query: '?bot=full&speed=4', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2600 + 9000); } },
-  { name: 'mouth-fight-phone', size: 'phone', save: { wins: { yard: true }, owned: { run: true }, seen: seenAll }, query: '?bot=full&speed=4', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2600 + 12000); } },
-  { name: 'worms-fight-wide', size: 'wide', save: { wins: { yard: true, mouth: true }, owned: { chickTail: true, fighterTail: true, hen: true }, seen: seenAll }, query: '?bot=full&speed=4', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2600 + 11000); } },
+  { name: 'map-tall', size: 'tall', save: { wins: { yard: true, mouth: true, worms: true }, bones: 9, owned: { chickTail: true, hen: true }, seen: { intro: true } }, run: async () => {} },
+  { name: 'shop-wide', size: 'wide', save: { wins: { yard: true, mouth: true }, bones: 4, owned: { chickTail: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); } },
+  { name: 'shop-tiny', size: 'tiny', save: { wins: { yard: true }, bones: 2, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); await p.locator('.tile').nth(1).tap(); await p.waitForTimeout(600); } },
+  { name: 'shop-desk', size: 'desk', save: { wins: { yard: true, mouth: true, worms: true }, bones: 6, owned: { chickTail: true, run: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); await p.click('.tile.can'); await p.click('.buy'); await p.waitForTimeout(300); } },
+  { name: 'yard-start-desk', size: 'desk', save: { seen: { intro: true } }, run: (p) => fight(p, 4200) },
+  { name: 'yard-start-small', size: 'small', save: { seen: { intro: true } }, run: (p) => fight(p, 4200) },
+  { name: 'yard-fight-wide', size: 'wide', save: { seen: seenAll }, query: '?bot=full&speed=4', run: (p) => fight(p, 2600 + 7000) },
+  { name: 'mouth-fight-desk', size: 'desk', save: { wins: { yard: true }, owned: { chickTail: true }, seen: { ...seenAll, 'm-crow': false } }, query: '?bot=full&speed=4', run: (p) => fight(p, 2600 + 9000) },
+  { name: 'mouth-fight-phone', size: 'phone', save: { wins: { yard: true }, owned: { run: true }, seen: seenAll }, query: '?bot=full&speed=4', run: (p) => fight(p, 2600 + 8000) },
+  { name: 'worms-fight-tiny', size: 'tiny', save: { wins: { yard: true, mouth: true }, owned: { chickTail: true, fighterTail: true, hen: true }, seen: seenAll }, query: '?bot=full&speed=4', run: (p) => fight(p, 2600 + 9000) },
   // 사람이 하는 조작이 실제 입력으로 되는지 본다
   { name: 'play-keys', size: 'desk', save: { seen: { intro: true } }, run: async (p) => {
-    await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2900);
+    await fight(p, 2900);
     await p.keyboard.down('ArrowRight'); await p.waitForTimeout(300); await p.keyboard.up('ArrowRight');
     await hintHas(p, '모이가 모이면');                       // 지렁이 밭에 서서 캤다
     await p.keyboard.press('Digit1'); await p.waitForTimeout(1200); await p.keyboard.press('Digit1');
@@ -38,31 +69,22 @@ const SCENES = [
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     if (await p.$('.battle .sheet:not([hidden])')) throw new Error('멈춤이 풀리지 않음');
   } },
-  { name: 'play-touch', size: 'phone', save: { seen: { intro: true } }, run: async (p) => {
-    await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2900);
-    const box = await p.locator('.world').boundingBox(); if (!box) throw new Error('세상이 안 보임');
-    await p.touchscreen.tap(box.x + box.width * 0.545, box.y + box.height * 0.8);   // 지렁이 밭이 있는 곳을 누른다
-    await hintHas(p, '모이가 모이면');
-    await p.locator('.bird').first().tap(); await p.waitForTimeout(1200); await p.locator('.bird').first().tap();
-    await hintHas(p, '오른쪽 끝의');
-    await p.locator('.mv-r').dispatchEvent('pointerdown', { pointerId: 7, bubbles: true }); await p.waitForTimeout(500);
-    await p.locator('.mv-r').dispatchEvent('pointerup', { pointerId: 7, bubbles: true });
-  } },
+  { name: 'play-touch-phone', size: 'phone', save: { seen: { intro: true } }, run: touchPlay },
+  { name: 'play-touch-wide', size: 'wide', save: { seen: { intro: true } }, run: touchPlay },
   { name: 'play-crow', size: 'wide', save: { wins: { yard: true }, seen: seenAll }, run: async (p) => {
-    await p.click('.room.open .primary'); await p.waitForSelector('.battle'); await p.waitForTimeout(2900);
+    await fight(p, 2900);
     if (!(await p.$('.crow.ready'))) throw new Error('울기 단추가 준비되지 않음');
     await p.locator('.crow').tap(); await p.waitForTimeout(700);
     if (await p.$('.crow.ready')) throw new Error('울었는데 단추가 그대로임');
   } },
-  { name: 'win-phone', size: 'phone', save: { wins: {}, seen: seenAll }, query: '?bot=full&speed=8', run: async (p) => { await p.click('.room.open .primary'); await p.waitForSelector('.battle .panel', { timeout: 60000 }); await p.waitForTimeout(400); } },
+  { name: 'pause-tiny', size: 'tiny', save: { seen: seenAll }, run: async (p) => { await fight(p, 2900); await p.locator('.hud .icon-btn').tap(); await p.waitForSelector('.battle .panel'); } },
+  { name: 'win-wide', size: 'wide', save: { wins: {}, seen: seenAll }, query: '?bot=full&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle .panel', { timeout: 60000 }); await p.waitForTimeout(400); } },
+  { name: 'win-phone', size: 'phone', save: { wins: { yard: true }, owned: { chickTail: true }, seen: seenAll }, query: '?bot=full&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle .panel', { timeout: 90000 }); await p.waitForTimeout(400); } },
 ];
 
-/** 안내 문구에 이 말이 뜰 때까지 기다린다 @param {import('playwright').Page} p @param {string} text */
-const hintHas = (p, text) => p.waitForFunction((t) => { const h = document.querySelector('.hint'); return !!h && !h.hasAttribute('hidden') && (h.textContent ?? '').includes(t); }, text, { timeout: 12000 });
-
-/** 화면에 보이는 글씨 상자들이 서로 겹치거나 화면 밖으로 나갔는지 잰다 */
+/** 화면에 보이는 글씨 상자들이 서로 겹치거나 게임 상자 밖으로 나갔는지 잰다 */
 const measure = () => {
-  const sel = '.bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .title, .room-text, .room-go, .panel h2, .panel p, .panel button, .gains li, .up-text, .up .buy, .up-state';
+  const sel = '.bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .room, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
   const sheetOpen = !!document.querySelector('.sheet:not([hidden])');
   /** @type {{ e: Element, r: DOMRect }[]} */
   const boxes = [];
@@ -74,15 +96,17 @@ const measure = () => {
     boxes.push({ e, r });
   }
   const out = [];
-  const W = document.documentElement.clientWidth;
+  const app = /** @type {HTMLElement} */ (document.getElementById('app')).getBoundingClientRect();
   const name = (/** @type {Element} */ e) => e.className + ':' + (e.textContent ?? '').trim().slice(0, 14);
-  for (const { e, r } of boxes) { if (r.left < -0.5 || r.right > W + 0.5) out.push(`화면 밖: ${name(e)} ${Math.round(r.left)}~${Math.round(r.right)}`); }
+  for (const { e, r } of boxes) { if (r.left < app.left - 0.5 || r.right > app.right + 0.5 || r.top < app.top - 0.5 || r.bottom > app.bottom + 0.5) out.push(`상자 밖: ${name(e)} 가로 ${Math.round(r.left)}~${Math.round(r.right)} 세로 ${Math.round(r.top)}~${Math.round(r.bottom)}`); }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const a = boxes[i], b = boxes[j]; if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (w > 1.5 && h > 1.5) out.push(`겹침: ${name(a.e)} 과 ${name(b.e)} (${Math.round(w)}x${Math.round(h)})`);
   }
-  if (document.documentElement.scrollWidth > W + 1) out.push(`가로로 넘침: ${document.documentElement.scrollWidth} > ${W}`);
+  const doc = document.documentElement;
+  if (doc.scrollWidth > doc.clientWidth + 1 || doc.scrollHeight > doc.clientHeight + 1) out.push(`페이지가 넘침: ${doc.scrollWidth}x${doc.scrollHeight} > ${doc.clientWidth}x${doc.clientHeight}`);
+  for (const s of document.querySelectorAll('.sheet:not([hidden])')) if (s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1) out.push(`팻말이 화면보다 큼: ${s.scrollWidth}x${s.scrollHeight} > ${s.clientWidth}x${s.clientHeight}`);
   return out;
 };
 
@@ -92,8 +116,8 @@ const browser = await chromium.launch();
 let bad = 0;
 for (const sc of SCENES) {
   if (want.length && !want.some((w) => sc.name.startsWith(w))) continue;
-  const [width, height] = SIZES[sc.size];
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: sc.size === 'desk' ? 1 : 2, hasTouch: sc.size !== 'desk', isMobile: sc.size !== 'desk' });
+  const [width, height] = SIZES[sc.size], touch = TOUCH[sc.size];
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
   const page = await ctx.newPage();
   /** @type {string[]} */ const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));

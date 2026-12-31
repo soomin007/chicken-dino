@@ -1,6 +1,6 @@
 // @ts-check
 // 싸움 화면. 규칙을 돌리고, 조작을 받고, 위쪽의 막대와 아래쪽의 단추를 그 상태에 맞춘다.
-import { el, button, put, words, icon, TOUCH } from './dom.js';
+import { el, button, put, words, icon, at, TOUCH } from './dom.js';
 import { createView } from './battleview.js';
 import { createBattle, step, canSend } from './sim/battle.js';
 import { TICK, BREEDS, MOST_BIRDS, STAGES, bonesFor } from './sim/data.js';
@@ -62,9 +62,9 @@ export async function openBattle(root, index, onDone) {
   const world = /** @type {HTMLCanvasElement} */ (el('canvas', 'world'));
   const mini = /** @type {HTMLCanvasElement} */ (el('canvas', 'mini'));
   mini.setAttribute('role', 'img'); mini.setAttribute('aria-label', '판 전체를 줄여 보여 주는 작은 지도');
-  /** @param {string} cls @param {string} name */
-  const bar = (cls, name) => { const fill = el('i'); return { box: put(el('div', 'bar ' + cls), el('span', 'bar-name', name), put(el('div', 'bar-track'), fill)), fill }; };
-  const ours = bar('ours', '닭장'), theirs = bar('theirs', '족제비 굴');
+  /** @param {string} cls @param {string} name @param {string} art 막대 끝에 세워 둘 그림 */
+  const bar = (cls, name, art) => { const fill = el('i'); return { box: put(el('div', 'bar ' + cls), thumb(art, 0, 44), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), fill))), fill }; };
+  const ours = bar('ours', '닭장', 'coop.it'), theirs = bar('theirs', '족제비 굴', stage.scene === 'yard' ? 'den.it' : 'denIn.it');
   const pauseBtn = button('icon-btn', '', () => pause());
   pauseBtn.append(icon('pause')); pauseBtn.setAttribute('aria-label', '잠깐 멈추기');
   const lostN = el('b', '', '0');
@@ -77,15 +77,15 @@ export async function openBattle(root, index, onDone) {
   /** @param {string} cls @param {'left'|'right'} dir @param {string} label */
   const mover = (cls, dir, label) => { const m = /** @type {HTMLButtonElement} */ (el('button', 'mv ' + cls)); m.type = 'button'; m.append(icon(dir)); m.setAttribute('aria-label', label); return m; };
   const mvL = mover('mv-l', 'left', '왼쪽으로 가기'), mvR = mover('mv-r', 'right', '오른쪽으로 가기');
-  const feedN = el('b', '', '0'), feedCap = el('span', '', '');
+  const feedN = el('b', '', '0'), feedCap = el('span', '', ''), feedFill = el('i');
   const flock = el('span', 'flock', '');
-  const feed = put(el('div', 'feed'), thumb('worm.it', 0, 26), put(el('span', 'feed-n'), feedN, feedCap), flock);
+  const feed = put(el('div', 'feed'), thumb('worm.it', 0, 34), put(el('div', 'feed-body'), put(el('span', 'feed-n'), el('span', 'feed-name', '모이 '), feedN, feedCap), put(el('div', 'feed-track'), feedFill), flock));
   /** @type {{ breed: Breed, btn: HTMLButtonElement, wait: HTMLElement }[]} */
   const birds = b.mods.breeds.map((breed, n) => {
     const btn = button('bird', '', () => { sendQ = breed; });
     const wait = el('i', 'bird-wait');
-    put(btn, thumb(`${breed}.${b.mods.form[breed]}.idle`, 0, 48), el('span', 'bird-name', BREEDS[breed].name),
-      put(el('span', 'bird-cost'), thumb('worm.it', 0, 15), String(BREEDS[breed].cost)), wait, TOUCH ? null : el('span', 'key', String(n + 1)));
+    put(btn, thumb(`${breed}.${b.mods.form[breed]}.idle`, 0, 46), el('span', 'bird-name', BREEDS[breed].name),
+      put(el('span', 'bird-cost'), thumb('worm.it', 0, 16), String(BREEDS[breed].cost)), wait, TOUCH ? null : el('span', 'key', String(n + 1)));
     btn.setAttribute('aria-label', `${BREEDS[breed].name} 보내기, 모이 ${BREEDS[breed].cost}`);
     return { breed, btn, wait };
   });
@@ -132,7 +132,7 @@ export async function openBattle(root, index, onDone) {
   // 세상의 어느 곳을 누르면 수탉이 그리로 간다
   let held = false;
   /** @param {PointerEvent} e */
-  const aim = (e) => { target = Math.min(b.den.x - 2.5, Math.max(b.coop.x + 2, view.worldX(e.clientX))); view.setTarget(target); };
+  const aim = (e) => { target = Math.min(b.den.x - 2.5, Math.max(b.coop.x + 2, view.worldX(at(e, world).x))); view.setTarget(target); };
   world.addEventListener('pointerdown', (e) => { if (mode === 'intro') { introT = 99; return; } if (mode !== 'play') return; held = true; try { world.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 된다 */ } aim(e); });
   world.addEventListener('pointermove', (e) => { if (held && mode === 'play') aim(e); });
   const release = () => { held = false; };
@@ -204,6 +204,7 @@ export async function openBattle(root, index, onDone) {
     sync('den', Math.max(0, b.den.hp / b.den.max).toFixed(3), (v) => { theirs.fill.style.transform = `scaleX(${v})`; });
     sync('feed', String(Math.floor(b.feed)), (v) => { feedN.textContent = v; });
     sync('cap', String(b.mods.cap), (v) => { feedCap.textContent = ' / ' + v; });
+    sync('ff', Math.min(1, b.feed / b.mods.cap).toFixed(2), (v) => { feedFill.style.transform = `scaleX(${v})`; });
     sync('full', b.feed >= b.mods.cap - 0.5 ? '1' : '', (v) => feed.classList.toggle('full', !!v));
     let n = 0; for (const u of b.units) if (u.side === 'us' && u.state !== 'flee') n++;
     sync('flock', n >= MOST_BIRDS - 3 ? `닭 ${n} / ${MOST_BIRDS}` : '', (v) => { flock.textContent = v; });
@@ -285,7 +286,7 @@ export async function openBattle(root, index, onDone) {
   function showWin(gain, first) {
     const list = el('ul', 'gains');
     /** @param {string} text @param {number} n */
-    const row = (text, n) => { const li = put(el('li'), words('span', '', text)); if (n > 0) { const bones = el('span', 'bones'); for (let i = 0; i < n; i++) bones.append(thumb('bone.it', 0, 36)); li.append(bones); } list.append(li); };
+    const row = (text, n) => { const li = put(el('li'), words('span', '', text)); if (n > 0) { const bones = el('span', 'bones'); for (let i = 0; i < n; i++) bones.append(thumb('bone.it', 0, 34)); li.append(bones); } list.append(li); };
     if (first) {
       row(`굴을 무너뜨려 [뼈 ${stage.bones.win}개를] 찾았습니다.`, stage.bones.win);
       const extra = gain - stage.bones.win;
