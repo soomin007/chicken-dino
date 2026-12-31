@@ -5,7 +5,7 @@ import { el, button, put, words, icon, at, josa } from './dom.js';
 import { STAGES, UPGRADES, FOES, modsOf, foesOf } from './sim/data.js';
 import { save, store, wipe, winCount } from './save.js';
 import { draw, drawBg, thumb, px, ready, frame, filesFor, prefetch } from './assets.js';
-import { roosterMask, battleLooks, ownerOf, ROOSTER_BIT } from './looks.js';
+import { roosterMask, battleLooks, ownerOf, coopLook, ROOSTER_BIT, COOP_BIT } from './looks.js';
 import * as sound from './sound.js';
 
 /**
@@ -32,7 +32,7 @@ const STRIDE = { chick: 1.5, fighter: 2.2, hen: 1.8, giant: 2.4, polish: 2.0, we
 const GROUPS = /** @type {const} */ ([['rooster', '수탉'], ['flock', '닭'], ['coop', '닭장']]);
 /** 닭장에서 업그레이드를 나타낼 그림 @type {Record<string, string>} */
 const UP_ART = { chickTail: 'chick.1.idle', fighterTail: 'fighter.1.idle', hen: 'hen.0.idle', henTail: 'hen.1.idle', giant: 'giant.0.idle', giantTail: 'giant.1.idle', polish: 'polish.0.idle', polishTail: 'polish.1.idle',
-  bin: 'worm.it', trickle: 'patch.mid.full', sturdy: 'coop.it', gate: 'coop.it' };
+  bin: 'worm.it', trickle: 'patch.mid.full' };
 /** 닭장을 다시 열 때 보고 있던 것을 그대로 보이려고 기억해 둔다 */
 let lastUp = '';
 
@@ -62,7 +62,7 @@ for (let i = 3; i < STAGES.length; i++) {
 export function openMap(root, o) {
   let closed = false, raf = 0;
   const wins = winCount();
-  const mods = modsOf(save.owned), mask = roosterMask(save.owned);
+  const mods = modsOf(save.owned), mask = roosterMask(save.owned), coop = coopLook(save.owned);
   const rooms = STAGES.map((stage, index) => ({ stage, index, won: !!save.wins[stage.id], open: index === 0 || !!save.wins[/** @type {Stage} */ (STAGES[index - 1]).id] }));
   /** 맨 끝에 있는, 아직 만들지 않은 굴의 번호 */
   const last = rooms.length;
@@ -239,7 +239,7 @@ export function openMap(root, o) {
         const stage = r.stage, from0 = i === 0 ? -4 : stage.length - 0.4 - ROOM_W, denX = stage.length - 4;
         const SX = (/** @type {number} */ x) => left + (x - from0) * s;
         drawBg(g, stage.scene, from0 + (W / 2 - left) / s, s, gy, W, H, left, left + wide);
-        if (i === 0) draw(g, 'coop.it', 0, SX(3), gy + 0.1 * s, k);
+        if (i === 0) draw(g, 'coop.it', coop, SX(3), gy + 0.1 * s, k);
         else if (!r.won) draw(g, 'denIn.it', 0, SX(denX), gy + 0.1 * s, k);
         else draw(g, 'patch.fat.none', 0, SX(denX), gy + 0.1 * s, k * 1.7);
         if (r.open) {
@@ -375,7 +375,11 @@ export function openMap(root, o) {
     /** @param {Upgrade} u @returns {'owned'|'shut'|'cant'|'can'} */
     const stateOf = (u) => save.owned[u.id] ? 'owned' : wins < u.from || (u.needs && !save.owned[u.needs]) ? 'shut' : save.bones < u.cost ? 'cant' : 'can';
     /** @param {Upgrade} u @param {number} size */
-    const artOf = (u, size) => { const bit = ROOSTER_BIT[u.id]; return bit ? thumb(`rooster.${mask | bit}.idle`, 0, size) : thumb(/** @type {string} */ (UP_ART[u.id]), 0, size); };
+    const artOf = (u, size) => {
+      // 수탉과 닭장은 그것을 골랐을 때의 생김새를 미리 보여 준다
+      const bit = ROOSTER_BIT[u.id], plank = COOP_BIT[u.id];
+      return bit ? thumb(`rooster.${mask | bit}.idle`, 0, size) : plank ? thumb('coop.it', coop | plank, size) : thumb(/** @type {string} */ (UP_ART[u.id]), 0, size);
+    };
     /** @type {{ u: Upgrade, tile: HTMLButtonElement }[]} */
     const tiles = [];
     for (const [group, title] of GROUPS) {

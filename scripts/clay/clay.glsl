@@ -385,27 +385,43 @@ float box(vec3 p, vec3 b, float r){ vec3 q = abs(p) - b + r; return length(max(q
 #endif
 #if KIND == 4
 // 닭장: 붉은 널판, 크림색 테두리, 둥근 문, 오르내리는 널다리
+uniform vec2 uCoop;       // 뼈로 덧댔는가, 문을 넓혔는가
+// 뼈 하나. 가운데 대의 양 끝에 둥근 마디가 둘씩 달린다. side 는 마디가 벌어지는 쪽
+float boneAt(vec3 p, vec3 a, vec3 b, vec3 side, float r){
+  float d = cone(p, vec4(a, r), vec4(b, r));
+  for (int i = 0; i < 4; i++){ vec3 o = (i < 2 ? a : b) + side * ((i % 2 == 0) ? 1.0 : -1.0) * r * 1.15; d = smin(d, length(p - o) - r * 1.5, r * 0.6); }
+  return d;
+}
 vec2 thing(vec3 p){
+  float gw = 0.44 + 0.30 * uCoop.y, ac = 0.46 - 0.20 * uCoop.y;   // 문의 반 너비, 둥근 윗부분이 시작하는 높이
   vec3 q = p - vec3(0.0, 1.62, 0.0); float gr = abs(fract(q.x * 1.9 + 0.5) - 0.5); float gz = abs(fract(q.z * 1.9 + 0.5) - 0.5);
   float groove = 0.055 * smoothstep(0.10, 0.0, mix(gz, gr, step(1.02, abs(q.z))));
   float wall = box(q, vec3(1.50, 1.10, 1.10), 0.07) + groove;
   vec3 g = p - vec3(0.0, 2.70, 0.0); float gab = max(max(box(g - vec3(0.0, 0.32, 0.0), vec3(1.46, 0.75, 1.06), 0.05), dot(vec2(abs(g.z), g.y), normalize(vec2(0.92, 1.12))) - 0.72), -g.y);
   wall = min(wall, gab);
-  vec3 d = p - vec3(1.50, 1.12, 0.0); float hole = min(box(d, vec3(0.50, 0.46, 0.44), 0.05), max(length((d - vec3(0.0, 0.46, 0.0)).yz) - 0.44, abs(d.x) - 0.5));
+  vec3 d = p - vec3(1.50, 1.12, 0.0); vec3 db = d - vec3(0.0, (ac - 0.46) * 0.5, 0.0); float hole = min(box(db, vec3(0.50, (ac + 0.46) * 0.5, gw), 0.05), max(length((d - vec3(0.0, ac, 0.0)).yz) - gw, abs(d.x) - 0.5));
   wall = max(wall, -hole);
   vec2 res = vec2(wall, 1.0);
   vec3 w = p - vec3(-0.30, 1.86, 1.10); float win = length(w.xy); res = un(res, vec2(max(max(win - 0.42, 0.28 - win), abs(w.z) - 0.10) - 0.03, 3.0));
   res = un(res, vec2(max(win - 0.32, abs(w.z) - 0.02), 11.0));
   res = un(res, vec2(min(box(w, vec3(0.05, 0.34, 0.07), 0.03), box(w, vec3(0.34, 0.05, 0.07), 0.03)), 3.0));
-  float fr = min(max(length((d - vec3(0.0, 0.46, 0.0)).yz) - 0.56, -(d.y - 0.46)), box(d, vec3(0.05, 0.46, 0.56), 0.02)); fr = max(max(fr, -hole), abs(d.x - 0.02) - 0.07); res = un(res, vec2(fr, 3.0));
-  vec3 dk = p - vec3(1.10, 1.15, 0.0); res = un(res, vec2(box(dk, vec3(0.05, 0.60, 0.52), 0.02), 11.0));
+  float fr = min(max(length((d - vec3(0.0, ac, 0.0)).yz) - gw - 0.12, -(d.y - ac)), box(db, vec3(0.05, (ac + 0.46) * 0.5, gw + 0.12), 0.02)); fr = max(max(fr, -hole), abs(d.x - 0.02) - 0.07); res = un(res, vec2(fr, 3.0));
+  vec3 dk = p - vec3(1.10, 1.15 + 0.20 * uCoop.y, 0.0); res = un(res, vec2(box(dk, vec3(0.05, 0.60 + 0.22 * uCoop.y, gw + 0.08), 0.02), 11.0));
   // 지붕: 겹쳐 얹은 널
   vec3 r0 = vec3(p.x, p.y - 3.82, abs(p.z)); r0.yz = rot(-0.88) * r0.yz; float row = floor(clamp((r0.y + 0.0) * -2.6, 0.0, 4.0));
   float roof = 1e3; for (int j = -1; j < 2; j++){ float k = clamp(row + float(j), 0.0, 4.0); vec3 t = r0 - vec3(0.0, -(k + 0.5) / 2.6, 0.07 - 0.0 * k); t.yz = rot(0.10) * t.yz; roof = min(roof, box(t, vec3(1.78, 0.26, 0.055), 0.04)); }
   vec3 r1 = vec3(p.x, p.y - 3.86, p.z); roof = min(roof, box(r1, vec3(1.82, 0.10, 0.13), 0.06)); res = un(res, vec2(roof, 2.0));
   // 기둥과 널다리
   vec3 c = vec3(abs(p.x) - 1.28, p.y - 0.30, abs(p.z) - 0.90); res = un(res, vec2(box(c, vec3(0.13, 0.34, 0.13), 0.05), 3.0));
-  vec3 m = p - vec3(2.12, 0.36, 0.0); m.xy = rot(-0.50) * m.xy; float ra = box(m, vec3(0.86, 0.055, 0.40), 0.03); float ru = abs(fract(m.x * 2.4) - 0.5) / 2.4; ra = min(ra, max(max(max(ru - 0.05, abs(m.z) - 0.38), abs(m.y - 0.07) - 0.045), abs(m.x) - 0.84)); res = un(res, vec2(ra * 0.9, 3.0));
+  vec3 m = p - vec3(2.12, 0.36, 0.0); m.xy = rot(-0.50) * m.xy; float ra = box(m, vec3(0.86, 0.055, gw - 0.04), 0.03); float ru = abs(fract(m.x * 2.4) - 0.5) / 2.4; ra = min(ra, max(max(max(ru - 0.05, abs(m.z) - gw + 0.06), abs(m.y - 0.07) - 0.045), abs(m.x) - 0.84)); res = un(res, vec2(ra * 0.9, 3.0));
+  if (uCoop.x > 0.5){
+    // 뼈로 덧댄 닭장: 앞벽 아래를 가로지른 뼈, 창 옆에 엇갈려 댄 뼈 둘, 용마루에 얹은 큰 뼈
+    float bn = boneAt(p, vec3(-1.18, 0.88, 1.19), vec3(1.18, 0.88, 1.19), vec3(0.0, 1.0, 0.0), 0.085);
+    bn = min(bn, boneAt(p, vec3(0.44, 1.38, 1.19), vec3(1.20, 2.34, 1.19), normalize(vec3(-1.0, 0.8, 0.0)), 0.075));
+    bn = min(bn, boneAt(p, vec3(1.20, 1.38, 1.22), vec3(0.44, 2.34, 1.22), normalize(vec3(1.0, 0.8, 0.0)), 0.075));
+    bn = min(bn, boneAt(p, vec3(-1.50, 4.06, 0.0), vec3(1.50, 4.06, 0.0), vec3(0.0, 0.0, 1.0), 0.10));
+    res = un(res, vec2(bn, 6.0));
+  }
   return res;
 }
 #elif KIND == 5

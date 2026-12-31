@@ -180,7 +180,8 @@ export function egg({ w = 0.30, h = 0.39, tilt = 0, color = 'ecdcc0', size = 1, 
 export { hex, mix, clamp };
 const pal = (...a) => a.flatMap(hex);
 /** 닭장, 천적의 굴, 들판 */
-export function coop() { return { kind: 4, size: 1, left: -1.95, right: 3.05, top: 4.1, u: { uP: pal('a8402c', '8a7f6b', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6') } }; }
+/** 닭장. bones 뼈로 덧댔는가, wide 문을 넓혔는가 */
+export function coop({ bones = 0, wide = 0 } = {}) { return { kind: 4, size: 1, left: -1.95, right: 3.05, top: 4.3, u: { uP: pal('a8402c', '8a7f6b', 'efe3c6', 'f6f1e0', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6'), uCoop: [bones, wide] } }; }
 export function den() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('7a5236', '9a948a', '9a948a', '6f8f45', '7c9a4a', '6f8f45', '6f8f45', '6f8f45') } }; }
 export function field(wide = 1) { return { kind: 6, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('7fa35a', 'b3aa9c', 'e9dcc0', '86a94c', '93b166', '9fbf8c', 'a9c8b4', 'fbf6ea'), uWide: wide } }; }
 /** 굴속 배경. variant 1 굴 입구(왼쪽이 바깥으로 열림), 2 굴속(벽에서 지렁이가 나옴), 3 지렁이가 없는 굴속. len 은 판의 길이, tone 은 흙빛, seed 는 돌과 뿌리가 놓이는 자리 */

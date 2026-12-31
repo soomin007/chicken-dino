@@ -100,7 +100,9 @@ for (const [k, color, big] of [['chick', 'f3dc9c'], ['fighter', 'cf9a6e'], ['hen
   groups.push({ group: 'props', name: `egg.${k}`, frames: { whole: [{ it: egg(o) }], crack: [{ it: egg({ ...o, crack: 1 }) }], shell: [{ it: egg({ ...o, broken: true }) }] } });
 }
 groups.push({ group: 'props', name: 'egg.rooster', frames: { whole: [{ it: egg({ color: 'e3b98a', w: 0.42, h: 0.54 }) }] } });
-one('coop', coop(), 0.42, { pad: 1.2 }); one('den', den(), 0, { pad: 1.2 }); one('denIn', denIn(), 0, { pad: 1.2 });
+// 닭장은 고른 업그레이드대로 생김새가 넷이다. 장 번호의 1은 뼈로 덧댄 것, 2는 문을 넓힌 것
+groups.push({ group: 'props', name: 'coop', frames: { it: [0, 1, 2, 3].map((m) => ({ it: coop({ bones: m & 1, wide: m >> 1 }), yaw: 0.42, pad: 1.2 })) }, pad: 1.2 });
+one('den', den(), 0, { pad: 1.2 }); one('denIn', denIn(), 0, { pad: 1.2 });
 for (const [k, worms, thick] of [['thin', 2, 0.06], ['mid', 3, 0.075], ['fat', 5, 0.105]]) {
   groups.push({ group: 'props', name: `patch.${k}`, frames: { full: [{ it: patch({ worms, thick }) }, { it: patch({ worms, thick, wig: 0.7 }) }], low: [{ it: patch({ worms: Math.ceil(worms / 3), thick }) }], none: [{ it: patch({ worms: 0, thick }) }] } });
 }

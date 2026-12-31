@@ -6,7 +6,7 @@ import { createBattle, step, canSend, growCost, canGrow } from './sim/battle.js'
 import { TICK, BREEDS, BREED_ORDER, FOES, MOST_BIRDS, STAGES, bonesFor } from './sim/data.js';
 import { save, store } from './save.js';
 import { fetchAll, filesFor, thumb } from './assets.js';
-import { roosterMask, battleLooks, ownerOf } from './looks.js';
+import { roosterMask, battleLooks, ownerOf, coopLook } from './looks.js';
 import * as sound from './sound.js';
 
 /**
@@ -92,10 +92,10 @@ export async function openBattle(root, index, onDone) {
   const world = /** @type {HTMLCanvasElement} */ (el('canvas', 'world'));
   const mini = /** @type {HTMLCanvasElement} */ (el('canvas', 'mini'));
   mini.setAttribute('role', 'img'); mini.setAttribute('aria-label', '판 전체를 줄여 보여 주는 작은 지도');
-  /** @param {string} cls @param {string} name @param {string} art 막대 끝에 세워 둘 그림 */
-  const bar = (cls, name, art) => { const fill = el('i'); return { box: put(el('div', 'bar ' + cls), thumb(art, 0, 44), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), fill))), fill }; };
+  /** @param {string} cls @param {string} name @param {string} art 막대 끝에 세워 둘 그림 @param {number} [i] 그 그림의 장 번호 */
+  const bar = (cls, name, art, i = 0) => { const fill = el('i'); return { box: put(el('div', 'bar ' + cls), thumb(art, i, 44), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), fill))), fill }; };
   const owner = ownerOf(stage);
-  const ours = bar('ours', '닭장', 'coop.it'), theirs = bar('theirs', owner + ' 굴', stage.scene === 'yard' ? 'den.it' : 'denIn.it');
+  const ours = bar('ours', '닭장', 'coop.it', coopLook(save.owned)), theirs = bar('theirs', owner + ' 굴', stage.scene === 'yard' ? 'den.it' : 'denIn.it');
   const pauseBtn = pressButton('icon-btn', () => pause());
   pauseBtn.append(icon('pause')); pauseBtn.setAttribute('aria-label', '잠깐 멈추기');
   const lostN = el('b', '', '0');
@@ -143,7 +143,7 @@ export async function openBattle(root, index, onDone) {
   root.replaceChildren(screen);
 
   const view = createView(world, mini);
-  view.setMask(mask); view.resize(); view.jump(b);
+  view.setMask(mask); view.setCoop(coopLook(save.owned)); view.resize(); view.jump(b);
 
   // 조작
   /** @type {'intro'|'play'|'paused'|'over'|'closed'} */

@@ -86,7 +86,7 @@ const SCENES = [
     await drag(0.3, 0.7); await p.waitForTimeout(500); await drag(0.3, 0.7); await p.waitForTimeout(430);
     if ((await p.locator('.brief h2').textContent()) !== '농장 마당') throw new Error('끌어서 앞의 굴로 돌아가지 않음');
   } },
-  { name: 'map-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { for (let i = 0; i < 3; i++) { await p.locator('.turn.next').tap(); await p.waitForTimeout(250); } await p.waitForTimeout(700); if ((await p.locator('.brief h2').textContent()) !== '더 깊은 굴') throw new Error('단추로 맨 끝 굴까지 넘어가지 않음'); } },
+  { name: 'map-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { for (let i = 0; i < 8; i++) { await p.locator('.turn.next').tap(); await p.waitForTimeout(250); } await p.waitForTimeout(700); if ((await p.locator('.brief h2').textContent()) !== '더 깊은 굴') throw new Error('단추로 맨 끝 굴까지 넘어가지 않음'); } },
   { name: 'map-desk', size: 'desk', save: { wins: { yard: true, mouth: true }, bones: 5, owned: { chickTail: true }, seen: { intro: true } }, run: async () => {} },
   { name: 'map-tall', size: 'tall', save: { wins: { yard: true, mouth: true, worms: true }, bones: 9, owned: { chickTail: true, hen: true }, seen: { intro: true } }, run: async () => {} },
   { name: 'shop-wide', size: 'wide', save: { wins: { yard: true, mouth: true }, bones: 4, owned: { chickTail: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); } },

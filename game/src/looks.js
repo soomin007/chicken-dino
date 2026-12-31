@@ -26,8 +26,13 @@ export function battleLooks(stage, owned) {
   return out;
 }
 
+/** 닭장의 생김새. 뼈로 덧댄 닭장 1, 넓은 닭장 문 2 를 더한 값이 그림의 장 번호다 @param {Owned} owned */
+export function coopLook(owned) { return (owned.sturdy ? 1 : 0) | (owned.gate ? 2 : 0); }
+
 /** 그 굴을 차지한 천적의 이름. 굴의 이름표와 문구에 쓴다 @param {import('./sim/data.js').Stage} stage */
 export function ownerOf(stage) { return stage.id === 'snake' ? '구렁이' : stage.id === 'fox' ? '여우' : stage.id === 'badger' ? '오소리' : '족제비'; }
 
 /** 업그레이드를 샀을 때 수탉의 몸에 더해지는 값 @type {Partial<Record<import('./sim/data.js').UpgradeId, number>>} */
 export const ROOSTER_BIT = { run: 1, crowFar: 2, dig: 4, crowSoon: 8 };
+/** 업그레이드를 샀을 때 닭장의 장 번호에 더해지는 값 @type {Partial<Record<import('./sim/data.js').UpgradeId, number>>} */
+export const COOP_BIT = { sturdy: 1, gate: 2 };

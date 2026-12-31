@@ -34,7 +34,7 @@ export function createView(canvas, mini) {
   if (!got || !gotMini) throw new Error('이 브라우저에서는 그림을 그릴 수 없습니다');
   const ctx = got, mctx = gotMini;
   let W = 0, H = 0, dpr = 1, s = 40, gy = 0, k = 1, ui = 1;
-  let camX = 0, lead = 0, clock = 0, shake = 0, mask = 0;
+  let camX = 0, lead = 0, clock = 0, shake = 0, mask = 0, coop = 0;
   let coopHit = -9, denHit = -9, roosterHit = -9, downFrom = 0, endT = -1, prevRooster = 0, lastDirt = 0;
   /** @type {number|null} 가운데에 둘 자리. 판을 시작할 때 굴에서 닭장까지 훑어 보일 때 쓴다 */
   let focus = null;
@@ -389,7 +389,7 @@ export function createView(canvas, mini) {
     const sinkC = b.over === 'lose' ? Math.min(1, endT / 1.2) : 0, sinkD = b.over === 'win' ? Math.min(1, endT / 1.2) : 0;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, gy + 0.55 * s); ctx.clip();
     const cs = clock - coopHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - coopHit) / 0.2) : 0;
-    draw(ctx, 'coop.it', 0, sx(b.coop.x) + cs + Math.sin(clock * 60) * sinkC * 4, gy + 0.1 * s + sinkC * 6 * s, k);
+    draw(ctx, 'coop.it', coop, sx(b.coop.x) + cs + Math.sin(clock * 60) * sinkC * 4, gy + 0.1 * s + sinkC * 6 * s, k);
     const ds = clock - denHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - denHit) / 0.2) : 0;
     draw(ctx, b.stage.scene === 'yard' ? 'den.it' : 'denIn.it', 0, sx(b.den.x) + ds + Math.sin(clock * 60) * sinkD * 4, gy + 0.1 * s + sinkD * 5 * s, k);
     ctx.restore();
@@ -422,6 +422,8 @@ export function createView(canvas, mini) {
     resize, render, onEvent, snap,
     /** 수탉이 산 것에 따라 몸이 달라진다 @param {number} m */
     setMask(m) { mask = m; },
+    /** 닭장의 생김새를 정한다 @param {number} n */
+    setCoop(n) { coop = n; },
     /** @param {number|null} x */
     setFocus(x) { focus = x; },
     /** @param {number|null} x */
