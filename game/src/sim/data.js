@@ -82,7 +82,7 @@ export const REEL = 0.25;
 /** @type {Stage[]} */
 export const STAGES = [
   {
-    id: 'yard', name: '농장 마당', scene: 'yard', length: 44, eggs: false, den: 650, tough: 0.75, coop: 240, feed: 20,
+    id: 'yard', name: '농장 마당', scene: 'yard', length: 44, eggs: false, den: 450, tough: 0.75, coop: 240, feed: 20,
     patches: [{ x: 9, kind: 'thin' }, { x: 22, kind: 'mid' }],
     waves: [[5, 1], [14, 1], [23, 2], [33, 3]],
     loop: { from: 44, every: 14, n: 4, grow: 0.5, max: 7 },
@@ -90,7 +90,7 @@ export const STAGES = [
     bones: { win: 3, keep: 0 }, gift: null,
   },
   {
-    id: 'mouth', name: '굴 입구', scene: 'mouth', length: 54, eggs: true, den: 1500, tough: 1, coop: 260, feed: 30,
+    id: 'mouth', name: '굴 입구', scene: 'mouth', length: 54, eggs: true, den: 1050, tough: 1, coop: 260, feed: 30,
     patches: [{ x: 9, kind: 'thin' }, { x: 27, kind: 'mid' }],
     waves: [[4, 2], [12, 3], [21, 6], [33, 7]],
     loop: { from: 46, every: 16, n: 8, grow: 1, max: 14 },
@@ -98,7 +98,7 @@ export const STAGES = [
     bones: { win: 3, keep: 2 }, gift: 'hen',
   },
   {
-    id: 'worms', name: '지렁이 굴', scene: 'burrow', length: 62, eggs: true, den: 1800, tough: 1, coop: 260, feed: 30,
+    id: 'worms', name: '지렁이 굴', scene: 'burrow', length: 62, eggs: true, den: 1300, tough: 1, coop: 260, feed: 30,
     patches: [{ x: 9, kind: 'thin' }, { x: 24, kind: 'mid' }, { x: 45, kind: 'fat' }],
     waves: [[5, 3], [14, 5], [24, 7], [35, 9]],
     loop: { from: 48, every: 15, n: 10, grow: 1.2, max: 18 },

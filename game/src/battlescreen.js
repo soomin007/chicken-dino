@@ -1,6 +1,6 @@
 // @ts-check
 // 싸움 화면. 규칙을 돌리고, 조작을 받고, 위쪽의 막대와 아래쪽의 단추를 그 상태에 맞춘다.
-import { el, button, put, words, icon, at, TOUCH } from './dom.js';
+import { el, button, pressButton, put, words, icon, at, TOUCH } from './dom.js';
 import { createView } from './battleview.js';
 import { createBattle, step, canSend } from './sim/battle.js';
 import { TICK, BREEDS, MOST_BIRDS, STAGES, bonesFor } from './sim/data.js';
@@ -38,8 +38,8 @@ const HINTS = {
   ],
 };
 
-/** @param {number} sec */
-function clockText(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m ? `${m}분 ${s}초` : `${s}초`; }
+/** 닭을 보내는 딱지의 칸 수. 닭이 늘어도 칸의 자리는 바뀌지 않는다 */
+const SLOTS = 5;
 
 /**
  * 싸움을 연다.
@@ -65,7 +65,7 @@ export async function openBattle(root, index, onDone) {
   /** @param {string} cls @param {string} name @param {string} art 막대 끝에 세워 둘 그림 */
   const bar = (cls, name, art) => { const fill = el('i'); return { box: put(el('div', 'bar ' + cls), thumb(art, 0, 44), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), fill))), fill }; };
   const ours = bar('ours', '닭장', 'coop.it'), theirs = bar('theirs', '족제비 굴', stage.scene === 'yard' ? 'den.it' : 'denIn.it');
-  const pauseBtn = button('icon-btn', '', () => pause());
+  const pauseBtn = pressButton('icon-btn', () => pause());
   pauseBtn.append(icon('pause')); pauseBtn.setAttribute('aria-label', '잠깐 멈추기');
   const lostN = el('b', '', '0');
   const lost = put(el('p', 'lost'), '빼앗긴 알 ', lostN); lost.hidden = !stage.eggs;
@@ -77,23 +77,28 @@ export async function openBattle(root, index, onDone) {
   /** @param {string} cls @param {'left'|'right'} dir @param {string} label */
   const mover = (cls, dir, label) => { const m = /** @type {HTMLButtonElement} */ (el('button', 'mv ' + cls)); m.type = 'button'; m.append(icon(dir)); m.setAttribute('aria-label', label); return m; };
   const mvL = mover('mv-l', 'left', '왼쪽으로 가기'), mvR = mover('mv-r', 'right', '오른쪽으로 가기');
+  // 모이 게이지는 움직이는 단추 바로 위에 둔다. 닭이 늘어도 자리가 밀리지 않는다
   const feedN = el('b', '', '0'), feedCap = el('span', '', ''), feedFill = el('i');
+  const feed = put(el('div', 'feed'), thumb('worm.it', 0, 34), put(el('div', 'feed-track'), feedFill, put(el('span', 'feed-n'), feedN, feedCap)));
   const flock = el('span', 'flock', '');
-  const feed = put(el('div', 'feed'), thumb('worm.it', 0, 34), put(el('div', 'feed-body'), put(el('span', 'feed-n'), el('span', 'feed-name', '모이 '), feedN, feedCap), put(el('div', 'feed-track'), feedFill), flock));
-  /** @type {{ breed: Breed, btn: HTMLButtonElement, wait: HTMLElement }[]} */
+  /** @type {{ breed: Breed, btn: HTMLButtonElement }[]} */
   const birds = b.mods.breeds.map((breed, n) => {
-    const btn = button('bird', '', () => { sendQ = breed; });
-    const wait = el('i', 'bird-wait');
-    put(btn, thumb(`${breed}.${b.mods.form[breed]}.idle`, 0, 46), el('span', 'bird-name', BREEDS[breed].name),
-      put(el('span', 'bird-cost'), thumb('worm.it', 0, 16), String(BREEDS[breed].cost)), wait, TOUCH ? null : el('span', 'key', String(n + 1)));
+    const btn = pressButton('bird', () => { sendQ = breed; });
+    // 그림을 두 장 겹친다. 빛바랜 그림 위로, 다시 보낼 수 있게 될수록 제 빛깔의 그림이 발끝에서부터 차오른다
+    const look = `${breed}.${b.mods.form[breed]}.idle`, dim = thumb(look, 0, 46), lit = thumb(look, 0, 46);
+    dim.classList.add('dim'); lit.classList.add('lit');
+    put(btn, put(el('span', 'bird-art'), dim, lit), el('span', 'bird-name', BREEDS[breed].name),
+      put(el('span', 'bird-cost'), thumb('worm.it', 0, 16), String(BREEDS[breed].cost)), TOUCH ? null : el('span', 'key', String(n + 1)));
     btn.setAttribute('aria-label', `${BREEDS[breed].name} 보내기, 모이 ${BREEDS[breed].cost}`);
-    return { breed, btn, wait };
+    return { breed, btn };
   });
-  const crowWait = el('i', 'crow-wait'), crowN = el('b', 'crow-n', '');
-  const crowBtn = button('crow', '', () => { crowBuf = 0.35; });
-  put(crowBtn, crowWait, el('span', 'crow-name', '울기'), crowN, TOUCH ? null : el('span', 'key', '스페이스'));
-  crowBtn.hidden = !stage.eggs;
-  const pad = put(el('div', 'pad'), put(el('div', 'move'), mvL, mvR), put(el('div', 'send'), feed, ...birds.map((x) => x.btn)), crowBtn);
+  const slots = put(el('div', 'slots'), ...birds.map((x) => x.btn));
+  for (let n = birds.length; n < SLOTS; n++) { const empty = el('i', 'bird empty'); empty.setAttribute('aria-hidden', 'true'); slots.append(empty); }
+  const crowN = el('b', 'crow-n', '');
+  const crowBtn = pressButton('crow', () => { crowBuf = 0.35; });
+  put(crowBtn, el('i', 'crow-fill'), el('span', 'crow-name', '울기'), crowN, TOUCH ? null : el('span', 'key', '스페이스'));
+  if (!stage.eggs) { crowBtn.classList.add('off'); crowBtn.disabled = true; }   // 쓰지 않는 판에서도 자리는 남겨 두어 다른 것이 밀리지 않게 한다
+  const pad = put(el('div', 'pad'), put(el('div', 'left'), feed, put(el('div', 'move'), mvL, mvR)), put(el('div', 'send'), flock, slots), crowBtn);
   const sheet = el('div', 'sheet'); sheet.hidden = true;
   const screen = put(el('section', 'battle'), stageBox, pad, sheet);
   root.replaceChildren(screen);
@@ -104,7 +109,7 @@ export async function openBattle(root, index, onDone) {
   // 조작
   /** @type {'intro'|'play'|'paused'|'over'|'closed'} */
   let mode = 'intro';
-  let last = performance.now(), acc = 0, introT = 0, raf = 0, crowBuf = 0, padMove = 0;
+  let last = performance.now(), acc = 0, introT = 0, raf = 0, crowBuf = 0;
   /** @type {Breed|null} */ let sendQ = null;
   /** @type {number|null} */ let target = null;
   const keys = { left: false, right: false };
@@ -117,25 +122,33 @@ export async function openBattle(root, index, onDone) {
     if (c === 'ArrowLeft' || c === 'KeyA') keys.left = down;
     else if (c === 'ArrowRight' || c === 'KeyD') keys.right = down;
     else if (c === 'Space') { if (down && !e.repeat) { if (mode === 'intro') introT = 99; else crowBuf = 0.35; } }
-    else if (down && !e.repeat && (c === 'Digit1' || c === 'Digit2' || c === 'Digit3')) { const x = birds[Number(c.slice(5)) - 1]; if (x) sendQ = x.breed; }
+    else if (down && !e.repeat && /^Digit[1-5]$/.test(c)) { const x = birds[Number(c.slice(5)) - 1]; if (x) sendQ = x.breed; }
     else if (down && !e.repeat && (c === 'Escape' || c === 'KeyP')) { if (mode === 'play') pause(); else if (mode === 'paused') resume(); }
     else return;
     e.preventDefault();
   };
   const keyDown = (/** @type {KeyboardEvent} */ e) => onKey(e, true), keyUp = (/** @type {KeyboardEvent} */ e) => onKey(e, false);
   window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp);
+  // 여러 손가락을 따로 센다. 움직이는 단추를 누른 채로 다른 손가락이 닭을 보내거나 울 수 있다
+  /** 손가락마다 누르고 있는 쪽. 두 쪽을 함께 누르면 나중에 누른 쪽으로 간다 @type {Map<number, number>} */
+  const pads = new Map();
+  const padDir = () => { let d = 0; for (const v of pads.values()) d = v; return d; };
   for (const [m, dir] of /** @type {[HTMLButtonElement, number][]} */ ([[mvL, -1], [mvR, 1]])) {
-    m.addEventListener('pointerdown', (e) => { try { m.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 누른 것으로 친다 */ } padMove = dir; m.classList.add('held'); e.preventDefault(); });
-    const up = () => { if (padMove === dir) padMove = 0; m.classList.remove('held'); };
+    const mark = () => m.classList.toggle('held', [...pads.values()].includes(dir));
+    m.addEventListener('pointerdown', (e) => { try { m.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 누른 것으로 친다 */ } pads.delete(e.pointerId); pads.set(e.pointerId, dir); mark(); e.preventDefault(); });
+    /** @param {PointerEvent} e */
+    const up = (e) => { pads.delete(e.pointerId); mark(); };
     m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); m.addEventListener('lostpointercapture', up);
   }
   // 세상의 어느 곳을 누르면 수탉이 그리로 간다
-  let held = false;
+  /** @type {number|null} 세상을 누르고 있는 손가락 */
+  let aimId = null;
   /** @param {PointerEvent} e */
   const aim = (e) => { target = Math.min(b.den.x - 2.5, Math.max(b.coop.x + 2, view.worldX(at(e, world).x))); view.setTarget(target); };
-  world.addEventListener('pointerdown', (e) => { if (mode === 'intro') { introT = 99; return; } if (mode !== 'play') return; held = true; try { world.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 된다 */ } aim(e); });
-  world.addEventListener('pointermove', (e) => { if (held && mode === 'play') aim(e); });
-  const release = () => { held = false; };
+  world.addEventListener('pointerdown', (e) => { if (mode === 'intro') { introT = 99; return; } if (mode !== 'play') return; aimId = e.pointerId; try { world.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 된다 */ } aim(e); });
+  world.addEventListener('pointermove', (e) => { if (e.pointerId === aimId && mode === 'play') aim(e); });
+  /** @param {PointerEvent} e */
+  const release = (e) => { if (e.pointerId === aimId) aimId = null; };
   world.addEventListener('pointerup', release); world.addEventListener('pointercancel', release);
   const onResize = () => view.resize();
   window.addEventListener('resize', onResize);
@@ -144,7 +157,7 @@ export async function openBattle(root, index, onDone) {
 
   /** @returns {import('./sim/battle.js').Input} */
   function readInput() {
-    let move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) || padMove;
+    let move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) || padDir();
     if (move !== 0) { target = null; view.setTarget(null); }
     else if (target !== null) {
       const d = target - b.rooster.x;
@@ -211,14 +224,14 @@ export async function openBattle(root, index, onDone) {
     sync('lost', String(b.lost), (v) => { lostN.textContent = v; });
     for (const x of birds) {
       const st = BREEDS[x.breed];
-      sync('w' + x.breed, (b.waits[x.breed] / st.wait).toFixed(2), (v) => { x.wait.style.transform = `scaleY(${v})`; });
+      sync('w' + x.breed, Math.min(1, Math.max(0, b.waits[x.breed] / st.wait)).toFixed(2), (v) => { x.btn.style.setProperty('--w', v); });
       sync('p' + x.breed, b.feed < st.cost ? '1' : '', (v) => x.btn.classList.toggle('poor', !!v));
       sync('o' + x.breed, canSend(b, x.breed) ? '1' : '', (v) => x.btn.classList.toggle('ready', !!v));
     }
     if (stage.eggs) {
       const r = b.rooster, up = r.state !== 'down' && r.state !== 'flee';
       let near = 0; if (up) for (const e of b.eggs) if (Math.abs(e.x - r.x) <= b.mods.crowR) near++;
-      sync('cw', (r.crowCd / b.mods.crowRest).toFixed(2), (v) => { crowWait.style.transform = `scaleY(${v})`; });
+      sync('cw', up ? Math.min(1, Math.max(0, r.crowCd / b.mods.crowRest)).toFixed(2) : '1', (v) => { crowBtn.style.setProperty('--w', v); });
       sync('cn', near ? String(near) : '', (v) => { crowN.textContent = v ? `알 ${v}` : ''; });
       sync('ch', up && r.crowCd <= 0 ? (near ? 'hot' : 'ready') : '', (v) => { crowBtn.classList.toggle('ready', !!v); crowBtn.classList.toggle('hot', v === 'hot'); });
     }
@@ -267,7 +280,7 @@ export async function openBattle(root, index, onDone) {
   }
   function pause() {
     if (mode !== 'play') return;
-    mode = 'paused'; keys.left = keys.right = false; padMove = 0;
+    mode = 'paused'; keys.left = keys.right = false; pads.clear(); mvL.classList.remove('held'); mvR.classList.remove('held');
     const mute = button('ghost', save.mute ? '소리 켜기' : '소리 끄기', () => { save.mute = !save.mute; store(); sound.setMuted(save.mute); mute.textContent = save.mute ? '소리 켜기' : '소리 끄기'; });
     showSheet('잠깐 멈췄습니다', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), mute]);
   }
@@ -294,9 +307,8 @@ export async function openBattle(root, index, onDone) {
       else if (stage.eggs && stage.bones.keep > 0) row(`알을 ${b.lost}개 빼앗겨 [더 찾은 뼈는] 없습니다.`, 0);
       if (stage.gift === 'hen') row('족제비가 숨겨 둔 [암탉의 알을] 되찾았습니다. [닭장에서 깨울 수 있습니다.]', 0);
     } else row('다시 이겨서 [뼈 1개를] 찾았습니다.', 1);
-    const stats = el('p', 'stats', `${clockText(b.t)} 동안 닭 ${b.sent}마리를 보냈고 족제비 ${b.kills}마리를 잡았습니다.` + (stage.eggs ? ` 깨운 알은 ${b.woken}개입니다.` : ''));
     sound.play('bone');
-    showSheet('족제비 굴을 무너뜨렸습니다', [list, stats, index === STAGES.length - 1 && first ? words('p', 'note', '여기까지가 지금 만들어 둔 세 판입니다. [더 깊은 굴은] 아직 없습니다.') : null],
+    showSheet('족제비 굴을 무너뜨렸습니다', [list, index === STAGES.length - 1 && first ? words('p', 'note', '여기까지가 지금 만들어 둔 세 판입니다. [더 깊은 굴은] 아직 없습니다.') : null],
       [button('primary', '닭장에서 뼈 쓰기', () => leave('shop')), button('ghost', '지도로 돌아가기', () => leave('map'))]);
   }
 

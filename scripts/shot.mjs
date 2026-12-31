@@ -72,6 +72,24 @@ const SCENES = [
   } },
   { name: 'play-touch-phone', size: 'phone', save: { seen: { intro: true } }, run: touchPlay },
   { name: 'play-touch-wide', size: 'wide', save: { seen: { intro: true } }, run: touchPlay },
+  // 오른쪽 단추를 누른 채로 다른 손가락이 병아리를 보낸다
+  { name: 'play-multi', size: 'wide', save: { seen: seenAll }, run: async (p) => {
+    await fight(p, 2900);
+    const cdp = await p.context().newCDPSession(p);
+    /** @param {string} sel */
+    const mid = async (sel) => { const r = await p.locator(sel).first().boundingBox(); if (!r) throw new Error(sel + ' 가 안 보임'); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; };
+    const a = await mid('.mv-r'), c = await mid('.bird');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }] });
+    await p.waitForTimeout(150);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...a, id: 1 }, { ...c, id: 2 }] });
+    await p.waitForTimeout(200);
+    const got = await p.evaluate(() => ({ held: !!document.querySelector('.mv-r.held'), sent: !document.querySelector('.bird')?.classList.contains('ready') }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await p.waitForTimeout(100);
+    if (await p.$('.mv-r.held')) throw new Error('손가락을 다 뗐는데 오른쪽 단추가 눌린 채로 있음');
+    if (!got.held) throw new Error('다른 손가락이 닿자 오른쪽 단추가 풀림');
+    if (!got.sent) throw new Error('오른쪽 단추를 누른 채로는 병아리가 나가지 않음');
+  } },
   { name: 'play-crow', size: 'wide', save: { wins: { yard: true }, seen: seenAll }, run: async (p) => {
     await fight(p, 2900);
     if (!(await p.$('.crow.ready'))) throw new Error('울기 단추가 준비되지 않음');
@@ -85,7 +103,7 @@ const SCENES = [
 
 /** 화면에 보이는 글씨 상자들이 서로 겹치거나 게임 상자 밖으로 나갔는지 잰다 */
 const measure = () => {
-  const sel = '.bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .room, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
+  const sel = '.bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .room, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
   const sheetOpen = !!document.querySelector('.sheet:not([hidden])');
   /** @type {{ e: Element, r: DOMRect }[]} */
   const boxes = [];
@@ -93,7 +111,7 @@ const measure = () => {
     if (!(e instanceof HTMLElement) || e.offsetParent === null) continue;
     if (sheetOpen !== !!e.closest('.sheet')) continue;
     const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
-    if (getComputedStyle(e).opacity === '0') continue;
+    const cs = getComputedStyle(e); if (cs.opacity === '0' || cs.visibility === 'hidden') continue;
     boxes.push({ e, r });
   }
   const out = [];

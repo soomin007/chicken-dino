@@ -20,6 +20,18 @@ export function button(cls, text, onTap) {
   return b;
 }
 
+/**
+ * 싸움 중에 누르는 단추. 손가락이 닿는 순간 눌린 것으로 치므로, 다른 손가락이 다른 단추를 누르고 있어도 눌린다.
+ * @param {string} cls @param {() => void} onPress @returns {HTMLButtonElement}
+ */
+export function pressButton(cls, onPress) {
+  const b = /** @type {HTMLButtonElement} */ (el('button', cls));
+  b.type = 'button';
+  b.addEventListener('pointerdown', (e) => { if (e.button === 0) onPress(); });
+  b.addEventListener('click', (e) => { if (e.detail === 0) onPress(); });   // 글쇠로 누른 때. 손가락과 마우스는 위에서 이미 받았다
+  return b;
+}
+
 /** @param {HTMLElement} parent @param {...(Element|string|null)} kids @returns {HTMLElement} */
 export function put(parent, ...kids) {
   for (const k of kids) if (k !== null) parent.append(k);
