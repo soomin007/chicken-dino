@@ -2,18 +2,26 @@
 // 싸움을 그린다. 규칙(sim)의 상태를 읽기만 하고 바꾸지 않는다.
 import { draw, drawBg, px, count, frame } from './assets.js';
 import { scale } from './dom.js';
-import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R } from './sim/data.js';
+import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R, REEL, WEASEL, SNAKE } from './sim/data.js';
 
 /**
  * @typedef {import('./sim/battle.js').Battle} Battle
  * @typedef {import('./sim/battle.js').Unit} Unit
  * @typedef {import('./sim/battle.js').Egg} Egg
  * @typedef {import('./sim/battle.js').Happening} Happening
+ * @typedef {import('./sim/data.js').Breed} Breed
+ * @typedef {import('./sim/data.js').FoeKind} FoeKind
  * @typedef {{ type: string, x: number, y: number, t: number, life: number, r?: number, text?: string, kind?: string, color?: string, vx?: number, vy?: number, size?: number, soft?: boolean }} Fx
  */
 
 /** 한 걸음 주기에 가는 거리. 발이 미끄러지지 않게 걷는 그림을 간 거리에 맞춘다 */
-const STRIDE = { chick: 1.5, fighter: 2.2, hen: 1.8, weasel: 3.0 };
+const STRIDE = { chick: 1.5, fighter: 2.2, hen: 1.8, giant: 2.4, polish: 2.0, weasel: 3.0, badger: 2.2, snake: 2.4, fox: 3.8, boss: 3.2 };
+/** 천적의 그림을 얼마나 뒤로 물려 그리는가. 코끝이 때리는 자리에 오게 한다 */
+const BACK = { weasel: 0.7, badger: 0.7, snake: 0.3, fox: 0.6, boss: 0.7 };
+/** 천적이 쓰러질 때 날리는 먼지의 색 */
+const DUST = { weasel: '#8a5f3e', badger: '#9a9792', snake: '#8c9b3a', fox: '#d9762b', boss: '#5b3a29' };
+/** @param {string|undefined} kind @returns {FoeKind|null} */
+const foeOf = (kind) => (kind && kind in FOES ? /** @type {FoeKind} */ (kind) : null);
 const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const CREAM = '#fbf2d8', INK = '#2c1a10', RED = '#c93a25', GOLD = '#f5c236';
 
@@ -35,6 +43,7 @@ export function createView(canvas, mini) {
   /** @type {Map<number, number>} */ const prev = new Map();
   /** @type {Map<number, number>} */ const squash = new Map();
   /** @type {Map<number, number>} */ const born = new Map();
+  /** @type {Map<number, number>} 천적이 "끄떡없지!" 하고 마지막으로 말한 때 */ const said = new Map();
   /** @type {Fx[]} */ let fx = [];
   let seed = 7;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -77,15 +86,38 @@ export function createView(canvas, mini) {
     for (let i = 0; i < n; i++) fx.push({ type: 'blob', x: x + (rnd() - 0.5) * 0.8, y: y + rnd() * 0.4, vx: (rnd() - 0.5) * 3, vy: 1 + rnd() * 2.5, size: size * (0.6 + rnd() * 0.8), color, t: 0, life: 0.35 + rnd() * 0.25 });
   }
   /** @param {number} x @param {number} y @param {string} text @param {string} [kind] */
-  function num(x, y, text, kind) { fx.push({ type: 'num', x, y, text, kind, t: 0, life: 0.9 }); }
+  function num(x, y, text, kind) {
+    // 같은 자리에 잇달아 뜨면 위로 한 줄씩 비켜 올려서 글이 겹치지 않게 한다
+    let up = 0;
+    for (const f of fx) if (f.type === 'num' && f.t < 0.4 && Math.abs(f.x - x) < 1.8) up++;
+    fx.push({ type: 'num', x, y: y + Math.min(3, up) * 0.62, text, kind, t: 0, life: 0.9 });
+  }
+  /** @type {Map<string, number>} 같은 말을 마지막으로 띄운 때 */ const spoke = new Map();
+  /** 짧은 말을 띄운다. 같은 말이 쏟아지지 않게 사이를 둔다 @param {number} x @param {number} y @param {string} text @param {number} [gap] */
+  function say(x, y, text, gap = 0.9) { if (clock - (spoke.get(text) ?? -9) < gap) return; spoke.set(text, clock); num(x, y, text); }
 
   /** 규칙에서 일어난 일을 그림으로 옮긴다 @param {Happening} ev @param {Battle} b */
   function onEvent(ev, b) {
     switch (ev.type) {
       case 'send': if (ev.id) born.set(ev.id, clock); puff(ev.x - 0.6, 0.1, 3, '#efe3c6', 0.16); break;
       case 'spawn': if (ev.id) born.set(ev.id, clock); break;
-      case 'hit': if (ev.id) squash.set(ev.id, clock); fx.push({ type: 'star', x: ev.x + (ev.kind === 'weasel' ? 0.1 : -0.3), y: 0.7 + rnd() * 0.6, t: 0, life: 0.16 }); break;
-      case 'fall': puff(ev.x, 0.3, 6, ev.kind === 'weasel' ? '#8a5f3e' : '#f3dc9c'); if (ev.kind === 'weasel' && ev.n) num(ev.x, 1.4, '+' + ev.n, 'worm'); break;
+      case 'hit': {
+        if (ev.id) squash.set(ev.id, clock);
+        const foe = foeOf(ev.kind);
+        if (foe && ev.n === 1) {
+          // 가죽에 튕겼다. 별 대신 잿빛 테가 튀고, 이따금 말로도 알린다
+          fx.push({ type: 'tink', x: ev.x - 0.4, y: 0.8 + rnd() * 0.5, t: 0, life: 0.22 });
+          if (ev.id && clock - (said.get(ev.id) ?? -9) > 2.4) { said.set(ev.id, clock); say(ev.x, 2.3, '끄떡없지!', 1.2); }
+        } else fx.push({ type: 'star', x: ev.x + (foe ? 0.1 : -0.3), y: 0.7 + rnd() * 0.6, t: 0, life: 0.16 });
+        break;
+      }
+      case 'fall': {
+        const foe = foeOf(ev.kind), big = foe === 'boss';
+        puff(ev.x, 0.3, big ? 16 : 6, foe ? DUST[foe] : '#f3dc9c', big ? 0.4 : 0.22);
+        if (foe && ev.n) num(ev.x, 1.4, '+' + ev.n, 'worm');
+        if (big) shake = 0.4;
+        break;
+      }
       case 'flee': puff(ev.x, 0.3, 4, '#f3dc9c'); break;
       case 'hatch': fx.push({ type: 'shell', x: ev.x, y: 0, kind: ev.kind, t: 0, life: 1.6 }); puff(ev.x, 0.3, 5, '#fbf3dc', 0.16); if (ev.id) born.set(ev.id, clock - 1); break;
       case 'crow': fx.push({ type: 'ring', x: ev.x, y: 0, r: b.mods.crowR, t: 0, life: 0.6 }); break;
@@ -96,6 +128,18 @@ export function createView(canvas, mini) {
       case 'stomp': fx.push({ type: 'wave', x: ev.x, y: 0, r: PARTS.stompReach, t: 0, life: 0.34 }); shake = 0.22; puff(ev.x, 0.1, 8, '#b99a78'); break;
       case 'pop': fx.push({ type: 'wave', x: ev.x, y: 0, r: PARTS.popReach, t: 0, life: 0.26, soft: true }); break;
       case 'spin': fx.push({ type: 'swoosh', x: ev.x, y: 0, r: PARTS.spinReach, t: 0, life: 0.2 }); break;
+      case 'whip': fx.push({ type: 'swoosh', x: ev.x, y: 0, r: PARTS.whipReach, t: 0, life: 0.26 }); shake = Math.max(shake, 0.12); break;
+      case 'swipe': fx.push({ type: 'swoosh', x: ev.x - 1.2, y: 0, r: 1.9, t: 0, life: 0.22 }); shake = Math.max(shake, ev.kind === 'boss' ? 0.2 : 0.1); break;
+      case 'chomp': num(ev.x, 1.5, '-1', 'worm'); break;
+      case 'gulp': say(ev.x - 1.2, 1.6, '꿀꺽', 0.4); break;
+      case 'coil': say(ev.x, 2.4, '칭칭'); break;
+      case 'squeeze': fx.push({ type: 'star', x: ev.x, y: 1.0 + rnd() * 0.5, t: 0, life: 0.16 }); break;
+      case 'eaten': fx.push({ type: 'shell', x: ev.x, y: 0, kind: 'chick', t: 0, life: 1.2 }); say(ev.x, 1.6, '냠', 0.4); break;
+      case 'spit': puff(ev.x, 0.4, 5, '#ece1a4', 0.18); break;
+      case 'sack': shake = Math.max(shake, 0.18); puff(ev.x + 0.6, 2.2, 6, '#cdb98f', 0.2); say(ev.x, 3.6, '알이다!', 1.5); break;
+      case 'dash': puff(ev.x - 0.5, 0.15, 5, '#b99a78', 0.2); say(ev.x, 2.3, '꼬꼬댁!', 1.4); break;
+      case 'turn': puff(ev.x + 0.4, 0.15, 4, '#b99a78', 0.2); break;
+      case 'grow': num(ev.x + 1.5, 3.4, '모이통이 커졌어요'); break;
       case 'peck': roosterHit = clock; fx.push({ type: 'star', x: ev.x, y: 1.8, t: 0, life: 0.2, size: 1.5 }); break;
       case 'down': downFrom = ev.x; puff(ev.x, 1, 8, RED); break;
       case 'back': puff(ev.x, 1, 6, '#efe3c6'); break;
@@ -121,19 +165,32 @@ export function createView(canvas, mini) {
     draw(ctx, `egg.${e.breed}.${winding ? 'crack' : 'whole'}`, 0, X, Y - drop, k * 1.3, { rot: (moving ? x * 2.4 : 0) + (winding ? Math.sin(clock * 48) * 0.16 : 0) + 0.0001, lift: 15 });
   }
 
-  /** @param {Battle} b @param {Unit} u @param {number} a */
-  function drawUnit(b, u, a) {
+  /** 맞고 날아가는 동안 떠오른 높이 @param {Unit} u */
+  const arc = (u) => Math.sin(Math.PI * Math.min(1, u.st / REEL)) * Math.min(1.4, Math.abs(u.push) * REEL * 0.45);
+  /** 머리 위의 작은 체력 띠 @param {number} X @param {number} top @param {number} w @param {number} left 남은 정도(0에서 1) */
+  function bar(X, top, w, left) {
+    ctx.fillStyle = INK; ctx.globalAlpha = 0.75; ctx.fillRect(X - w / 2 - 2, top - 2, w + 4, 10); ctx.globalAlpha = 1;
+    ctx.fillStyle = left < 0.4 ? RED : '#9cc46a'; ctx.fillRect(X - w / 2, top, w * Math.max(0, left), 6);
+  }
+
+  /** @param {Battle} b @param {Unit} u @param {number} a @param {number} [row] 제 줄이 아닌 줄에 겹쳐 그릴 때 */
+  function drawUnit(b, u, a, row = u.row) {
     const x = at(u.id, u.x, a);
-    const X0 = sx(x); if (X0 < -220 || X0 > W + 220) return;
+    const X0 = sx(x); if (X0 < -420 || X0 > W + 420) return;
     const hit = clock - (squash.get(u.id) ?? -9) < 0.11;
     let name = '', i = 0, flip = false, dx = 0, dy = 0, alpha = Math.min(1, (clock - (born.get(u.id) ?? -9)) / 0.18);
+    /** @type {FoeKind|null} */ let foe = null;
     if (u.side === 'us') {
-      const kind = /** @type {import('./sim/data.js').Breed} */ (u.kind), base = `${kind}.${u.form}.`;
+      const kind = /** @type {Breed} */ (u.kind), base = `${kind}.${u.form}.`;
       const stride = STRIDE[kind] * (u.form >= 2 ? 1.35 : 1);
       switch (u.state) {
         case 'walk': name = base + 'walk'; i = (x / stride) * 8; break;
-        case 'hit': { const p = Math.min(0.999, u.st / BREEDS[kind].hit); name = base + 'hit'; i = p * count(name); if (kind === 'chick') dx = Math.sin(Math.PI * p) * 0.3; break; }
-        case 'reel': name = base + 'hurt'; break;
+        case 'hit': { const p = Math.min(0.999, u.st / BREEDS[kind].hit); name = base + 'hit'; i = p * count(name); if (kind === 'chick' || kind === 'polish') dx = Math.sin(Math.PI * p) * 0.3; break; }
+        case 'reel': name = base + 'hurt'; dy = arc(u); break;
+        // 구렁이에게 감겨 바들바들 떤다
+        case 'held': name = base + 'hurt'; dx = Math.sin(clock * 38) * 0.05; break;
+        case 'dash': name = base + 'dash'; i = ((u.face > 0 ? x : -x) / 2.6) * 6; flip = u.face < 0; break;
+        case 'dizzy': name = base + 'dizzy'; i = clock * 5; break;
         case 'lay': name = base + 'lay'; i = u.st < 0.5 ? 0 : 1; break;
         case 'pop': { const tall = u.form >= 2, p = Math.min(1, u.st / (tall ? 0.35 : 0.6)); name = base + 'idle'; dy = Math.sin(Math.PI * p) * (tall ? 2.4 : 0.9); break; }
         case 'flee': name = base + 'walk'; i = (-x / stride) * 10; flip = true; break;
@@ -142,20 +199,35 @@ export function createView(canvas, mini) {
       if (b.over === 'win') dy += Math.abs(Math.sin(clock * 9 + u.id)) * 0.4;
       dx -= 0.25;
     } else {
-      const f = FOES.weasel;
+      const kind = foe = /** @type {FoeKind} */ (u.kind), f = FOES[kind];
+      // 구렁이는 삼킨 알의 수만큼 배가 불룩하다
+      const base = kind === 'snake' ? `snake.${Math.min(2, u.belly.length)}.` : `${kind}.0.`, home = u.face > 0;
       switch (u.state) {
-        case 'walk': name = 'weasel.0.walk'; i = (-x / STRIDE.weasel) * 8; break;
-        case 'hit': { const p = Math.min(0.999, u.st / f.hit); name = 'weasel.0.hit'; i = p * 3; dx = -Math.sin(Math.PI * p) * 0.35; break; }
-        case 'grab': name = 'weasel.0.grab'; i = Math.min(1, (u.st / f.grab) * 2); break;
-        case 'carry': name = 'weasel.0.carry'; i = (x / STRIDE.weasel) * 8; break;
-        case 'stun': name = 'weasel.0.hurt'; dx = Math.sin(clock * 44) * 0.06; break;
-        case 'reel': name = 'weasel.0.hurt'; break;
-        default: name = 'weasel.0.idle';
+        case 'walk': name = base + (home ? 'home' : 'walk'); i = ((home ? x : -x) / STRIDE[kind]) * 8; break;
+        case 'hit': { const p = Math.min(0.999, u.st / f.hit); name = base + 'hit'; i = p * count(name); dx = -Math.sin(Math.PI * p) * 0.35; break; }
+        case 'grab': name = base + 'grab'; i = Math.min(1, (u.st / WEASEL.grab) * 2); break;
+        case 'carry': name = base + 'carry'; i = (x / STRIDE[kind]) * 8; break;
+        case 'eat': name = base + 'eat'; i = clock * 5; break;
+        case 'coil': name = base + 'coil'; i = u.acc > SNAKE.squeeze * 0.72 ? 1 : 0; break;
+        case 'gulp': name = base + 'gulp'; i = Math.min(1, (u.st / SNAKE.gulp) * 2); break;
+        case 'stun': name = base + 'hurt'; dx = Math.sin(clock * 44) * 0.06; break;
+        case 'reel': name = base + 'hurt'; dy = arc(u); break;
+        default: name = base + 'idle'; i = clock * 2;
       }
-      dx += u.state === 'carry' ? -0.9 : 0.7;
+      if (!count(name)) name = base + 'idle';
+      dx += u.state === 'coil' ? -0.25 : home || u.state === 'carry' ? -0.9 : BACK[kind];
       if (b.over === 'win') alpha = Math.max(0, 1 - endT * 1.6);
     }
-    draw(ctx, name, i, X0 + dx * s, gy + rowY(u.row) - dy * s, k, { flip, sx: hit ? 1.1 : 1, sy: hit ? 0.86 : 1, alpha });
+    const X = X0 + dx * s, Y = gy + rowY(row) - dy * s;
+    draw(ctx, name, i, X, Y, k, { flip, sx: hit ? 1.1 : 1, sy: hit ? 0.86 : 1, alpha });
+    const fr = frame(name, i), top = Y - (fr ? fr[6] * k : 2 * s);
+    // 어지러운 폴리시의 머리 위로 별이 돈다
+    if (u.state === 'dizzy') for (let n = 0; n < 3; n++) {
+      const an = clock * 6 + n * 2.1, cx = X + Math.cos(an) * 0.5 * s, cy = top + 0.1 * s + Math.sin(an) * 0.12 * s, r = 0.15 * s;
+      ctx.fillStyle = GOLD; ctx.beginPath(); for (let m = 0; m < 8; m++) { const q = (m * Math.PI) / 4, rr = m % 2 ? r * 0.42 : r; ctx.lineTo(cx + Math.cos(q) * rr, cy + Math.sin(q) * rr); } ctx.closePath(); ctx.fill();
+    }
+    // 오래 버티는 천적은 얼마나 남았는지 보여 준다
+    if (foe && FOES[foe].hp >= 90 && u.hp < u.max - 0.5 && !b.over) bar(X - (foe === 'boss' ? 0.6 : 0) * s, top - 12, (foe === 'boss' ? 3 : 1.4) * s, u.hp / u.max);
   }
 
   /** @param {Battle} b @param {number} x */
@@ -170,6 +242,7 @@ export function createView(canvas, mini) {
       case 'dig': name = base + 'dig'; i = clock * 8; break;
       case 'crow': name = base + 'crow'; i = r.st < ROOSTER.crowWind ? 0 : r.st < ROOSTER.crowWind + 0.12 ? 1 : 2; break;
       case 'flee': name = base + 'walk'; i = (-x / stride) * 8; flip = true; break;
+      case 'held': name = base + 'hurt'; i = 0; break;
       case 'down':
         if (b.stage.eggs) draw(ctx, 'egg.rooster.whole', 0, X, Y, k * 1.4, { rot: x * 2.2 + 0.0001, lift: 17 });
         return;
@@ -201,6 +274,11 @@ export function createView(canvas, mini) {
         ctx.fillStyle = '#fff6c9'; ctx.globalAlpha = 1 - p * p; ctx.beginPath();
         for (let n = 0; n < 8; n++) { const a = (n * Math.PI) / 4 + f.x, rr = n % 2 ? r * 0.38 : r; ctx.lineTo(X + Math.cos(a) * rr, Y + Math.sin(a) * rr); }
         ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; break;
+      }
+      case 'tink': {
+        const r = (0.14 + 0.3 * p) * s;
+        ctx.strokeStyle = '#e8e4da'; ctx.globalAlpha = 1 - p; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(X, Y, r, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(X, Y, r, Math.PI - 0.9, Math.PI + 0.9); ctx.stroke(); ctx.globalAlpha = 1; break;
       }
       case 'num': {
         const size = Math.round(Math.max(15, s * 0.62)), y = Y - p * 0.9 * s;
@@ -263,7 +341,7 @@ export function createView(canvas, mini) {
     for (const [col, lw] of /** @type {[string, number][]} */ ([[INK, 4], [CREAM, 1.8]])) { mctx.strokeStyle = col; mctx.lineWidth = lw * q; mctx.beginPath(); mctx.roundRect(vx, 3 * q, vw, h - 6 * q, 4 * q); mctx.stroke(); }
     mctx.beginPath(); mctx.roundRect(mx(b.coop.x) - 5 * q, base - 11 * q, 10 * q, 12 * q, 2 * q); inked('#84b749');
     mctx.beginPath(); mctx.arc(mx(b.den.x), base + q, 7.5 * q, Math.PI, 0); mctx.closePath(); inked('#e06a48');
-    for (const u of b.units) { mctx.beginPath(); mctx.arc(mx(u.x), base - (u.side === 'us' ? 3 : 4) * q, 2.6 * q, 0, 7); inked(u.side === 'us' ? CREAM : '#ff8a66', 1); }
+    for (const u of b.units) { mctx.beginPath(); mctx.arc(mx(u.x), base - (u.side === 'us' ? 3 : 4) * q, (u.kind === 'boss' ? 4.6 : 2.6) * q, 0, 7); inked(u.side === 'us' ? CREAM : '#ff8a66', 1); }
     for (const e of b.eggs) { if (e.by && Math.sin(clock * 12) < 0) continue; mctx.beginPath(); mctx.ellipse(mx(e.x), base - 9 * q, 2.8 * q, 3.6 * q, 0, 0, 7); mctx.fillStyle = '#ffffff'; mctx.fill(); mctx.strokeStyle = e.by ? RED : INK; mctx.lineWidth = 1.3 * q; mctx.stroke(); }
     if (b.rooster.state !== 'down' || b.stage.eggs) { const x = mx(rx), y = base - 13 * q; mctx.beginPath(); mctx.moveTo(x, y + 7 * q); mctx.lineTo(x - 5.5 * q, y - 2.5 * q); mctx.lineTo(x + 5.5 * q, y - 2.5 * q); mctx.closePath(); inked(GOLD); }
   }
@@ -322,7 +400,13 @@ export function createView(canvas, mini) {
     /** @type {{ y: number, fn: () => void }[]} */
     const order = [];
     for (const e of b.eggs) order.push({ y: e.by ? 9 : -9, fn: () => drawEgg(b, e, a, rx, ready) });
-    for (const u of b.units) order.push({ y: u.row, fn: () => drawUnit(b, u, a) });
+    /** @type {Map<number, number>} */ const rows = new Map();
+    for (const u of b.units) rows.set(u.id, u.row);
+    for (const u of b.units) {
+      // 닭을 감은 구렁이는 그 닭이 선 줄에, 닭 바로 다음에 그린다
+      const coil = u.state === 'coil', row = coil ? (u.hold === -1 ? ROOSTER_ROW : rows.get(u.hold) ?? u.row) : u.row;
+      order.push({ y: row + (coil ? 0.001 : 0), fn: () => drawUnit(b, u, a, row) });
+    }
     order.push({ y: ROOSTER_ROW, fn: () => drawRooster(b, rx) });
     order.sort((p, q) => p.y - q.y);
     for (const o of order) o.fn();

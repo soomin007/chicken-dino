@@ -1,7 +1,7 @@
 // @ts-check
 // 고른 업그레이드가 닭의 생김새로 어떻게 나타나는지.
 
-import { modsOf } from './sim/data.js';
+import { modsOf, foesOf } from './sim/data.js';
 
 /** @typedef {import('./sim/data.js').Owned} Owned */
 
@@ -15,7 +15,9 @@ export function roosterMask(owned) {
  * @param {import('./sim/data.js').Stage} stage @param {Owned} owned @returns {string[]}
  */
 export function battleLooks(stage, owned) {
-  const mods = modsOf(owned), out = [`rooster.${roosterMask(owned)}.`, 'weasel.0.'];
+  const mods = modsOf(owned), out = [`rooster.${roosterMask(owned)}.`];
+  // 구렁이는 삼킨 알의 수만큼 모습이 여럿이다
+  for (const foe of foesOf(stage)) out.push(foe === 'snake' ? 'snake.' : `${foe}.0.`);
   for (const breed of mods.breeds) {
     const form = mods.form[breed];
     out.push(`${breed}.${form}.`);
@@ -23,6 +25,9 @@ export function battleLooks(stage, owned) {
   }
   return out;
 }
+
+/** 그 굴을 차지한 천적의 이름. 굴의 이름표와 문구에 쓴다 @param {import('./sim/data.js').Stage} stage */
+export function ownerOf(stage) { return stage.id === 'snake' ? '구렁이' : stage.id === 'fox' ? '여우' : stage.id === 'badger' ? '오소리' : '족제비'; }
 
 /** 업그레이드를 샀을 때 수탉의 몸에 더해지는 값 @type {Partial<Record<import('./sim/data.js').UpgradeId, number>>} */
 export const ROOSTER_BIT = { run: 1, crowFar: 2, dig: 4, crowSoon: 8 };

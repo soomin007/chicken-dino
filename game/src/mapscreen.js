@@ -2,25 +2,37 @@
 // 싸움 밖의 화면. 땅을 옆에서 자른 그림 한 장에 굴들이 통로로 이어져 있다. 옆으로 넘기면 다음 굴이 나오고, 수탉이 통로를 달려 따라온다.
 // 닭장에서는 뼈로 업그레이드를 고른다.
 import { el, button, put, words, icon, at, josa } from './dom.js';
-import { STAGES, UPGRADES, modsOf } from './sim/data.js';
+import { STAGES, UPGRADES, FOES, modsOf, foesOf } from './sim/data.js';
 import { save, store, wipe, winCount } from './save.js';
-import { draw, drawBg, thumb, px, ready, filesFor, prefetch } from './assets.js';
-import { roosterMask, battleLooks, ROOSTER_BIT } from './looks.js';
+import { draw, drawBg, thumb, px, ready, frame, filesFor, prefetch } from './assets.js';
+import { roosterMask, battleLooks, ownerOf, ROOSTER_BIT } from './looks.js';
 import * as sound from './sound.js';
 
 /**
  * @typedef {import('./sim/data.js').Upgrade} Upgrade
  * @typedef {import('./sim/data.js').Stage} Stage
+ * @typedef {import('./sim/data.js').FoeKind} FoeKind
+ * @typedef {import('./sim/data.js').Breed} Breed
  */
 
 const ROOM_TEXT = [
   '닭장이 있는 마당이에요. 풀밭 끝에 족제비가 [굴을 파 놓았지 뭐예요.]',
   '땅속으로 내려가는 길목이에요. 여기서부터는 쓰러진 닭이 [알로 남는답니다.]',
-  '지렁이가 통통한 굴이에요. 통통한 밭일수록 [족제비 굴 가까이에 있답니다.]',
+  '지렁이가 통통한 굴이에요. 그런데 지렁이를 좋아하는 [오소리도 여기 산답니다.]',
+  '축축하고 이끼 낀 굴이에요. 구렁이가 닭을 칭칭 감고, [알을 꿀꺽 삼킨대요.]',
+  '끝이 안 보이는 긴 굴이에요. 싸우는 동안 [모이통을 키울 수 있답니다.]',
+  '모래가 보슬보슬한 굴이에요. 날쌘 여우가 닭을 [한 입에 쓰러뜨린대요.]',
+  '돌이 많은 굴이에요. 오소리네 식구가 [줄줄이 나온답니다.]',
+  '알을 훔쳐 간 족제비네 집이에요. 우두머리 족제비가 [알 자루를 지고] 굴 앞을 지킨대요.',
 ];
+/** 굴 벽의 쪽지에 적을 천적의 이름. 긴 이름은 줄여 적는다 @type {Record<FoeKind, string>} */
+const FOE_TAG = { weasel: FOES.weasel.name, badger: FOES.badger.name, snake: FOES.snake.name, fox: FOES.fox.name, boss: '우두머리' };
+/** 굴 속을 어슬렁거리는 닭과 천적이 한 걸음 주기에 가는 거리 @type {Record<Breed|FoeKind, number>} */
+const STRIDE = { chick: 1.5, fighter: 2.2, hen: 1.8, giant: 2.4, polish: 2.0, weasel: 3, badger: 2.2, snake: 2.4, fox: 3.8, boss: 3.2 };
 const GROUPS = /** @type {const} */ ([['rooster', '수탉'], ['flock', '닭'], ['coop', '닭장']]);
 /** 닭장에서 업그레이드를 나타낼 그림 @type {Record<string, string>} */
-const UP_ART = { chickTail: 'chick.1.idle', fighterTail: 'fighter.1.idle', hen: 'hen.0.idle', henTail: 'hen.1.idle', bin: 'worm.it', trickle: 'patch.mid.full', sturdy: 'coop.it' };
+const UP_ART = { chickTail: 'chick.1.idle', fighterTail: 'fighter.1.idle', hen: 'hen.0.idle', henTail: 'hen.1.idle', giant: 'giant.0.idle', giantTail: 'giant.1.idle', polish: 'polish.0.idle', polishTail: 'polish.1.idle',
+  bin: 'worm.it', trickle: 'patch.mid.full', sturdy: 'coop.it', gate: 'coop.it' };
 /** 닭장을 다시 열 때 보고 있던 것을 그대로 보이려고 기억해 둔다 */
 let lastUp = '';
 
@@ -36,6 +48,12 @@ const CLODS = [[-1.5, 0.9, 1.4], [1.4, 0.8, 1.25], [-0.1, 2.7, 1.5], [0.5, 4.6, 
 const EYES = [[0.3, 0.62, 0.34], [0.52, 0.4, 0.42], [0.71, 0.66, 0.3], [0.84, 0.36, 0.26]];
 /** 흙에 박힌 돌과 뼈 @type {[number, number, number, number][]} x, y, 크기, 뼈이면 기울기이고 돌이면 0 */
 const BURIED = [[-13.4, -2.4, 0.9, -0.5], [-14.8, 0.4, 0.55, 0], [-12.3, -4.6, 0.4, 0], [14.2, -5.4, 0.5, 0], [43.5, -5.6, 0.85, 0.7], [47.8, -5, 0.5, 0], [74.4, -3.6, 0.9, -0.9], [78.6, -3.2, 0.45, 0], [70.8, -2.9, 0.4, 0]];
+// 더 깊은 통로 위의 흙에도 돌과 뼈를 박아 둔다. 자리는 통로의 번호로 정해서 볼 때마다 같다
+for (let i = 3; i < STAGES.length; i++) {
+  const h = (/** @type {number} */ n) => { const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const x0 = i * STEP + ROOM_W / 2, y0 = i * DROP - HALL_UP;
+  BURIED.push([x0 + 2.2 + h(1) * 2, y0 - 0.9 - h(2) * 0.7, 0.4 + h(3) * 0.2, 0], [x0 + 6 + h(4) * 2.4, y0 + 0.3 - h(5) * 0.6, 0.8 + h(6) * 0.15, i % 2 ? 0.5 + h(7) : 0]);
+}
 
 /**
  * @param {HTMLElement} root
@@ -58,7 +76,7 @@ export function openMap(root, o) {
     if (!sure) { sure = true; resetBtn.textContent = '지우려면 한 번 더 눌러요'; return; }
     wipe(); lastUp = ''; close(); openMap(root, { onFight: o.onFight, shop: false });
   });
-  const head = put(el('header', 'map-head'), put(el('div', 'title'), el('h1', '', '닭과 공룡'), words('p', 'sub', '임시 이름이에요. [처음 세 판을] [해 볼 수 있어요.]')), resetBtn, muteBtn);
+  const head = put(el('header', 'map-head'), put(el('div', 'title'), el('h1', '', '꼬꼬질라'), words('p', 'sub', '첫 층의 [굴 여덟 곳을] [해 볼 수 있어요.]')), resetBtn, muteBtn);
 
   // 땅속 그림과, 옆의 굴로 넘기는 단추
   const view = /** @type {HTMLCanvasElement} */ (el('canvas', 'map-view')); view.setAttribute('aria-hidden', 'true');
@@ -85,9 +103,9 @@ export function openMap(root, o) {
     const r = rooms[picked];
     if (r && r.open) goal = picked;
     briefName.textContent = r ? r.stage.name : '더 깊은 굴';
-    briefState.textContent = !r ? '아직 없는 굴' : r.won ? '되찾은 굴' : r.open ? '족제비가 차지한 굴' : '아직 못 가는 굴';
+    briefState.textContent = !r ? '아직 없는 굴' : r.won ? '되찾은 굴' : r.open ? ownerOf(r.stage) + '가 차지한 굴' : '아직 못 가는 굴';
     briefState.className = 'chip' + (r && r.won ? ' won' : r && r.open ? ' foe' : '');
-    const text = !r ? '아직 만들지 않은 굴이에요. 세 판을 해 보신 이야기를 듣고 [이어서 만들게요.]'
+    const text = !r ? '여기서부터는 둘째 층이에요. 더 깊은 굴은 [아직 만드는 중이랍니다.]'
       : r.won ? '이제 닭들의 방이 되었어요. 다시 이기면 [뼈를 하나 찾아요.]'
         : r.open ? /** @type {string} */ (ROOM_TEXT[picked]) : '앞의 굴을 되찾으면 [길이 열려요.]';
     briefText.replaceChildren(...words('span', '', text).childNodes);
@@ -120,6 +138,37 @@ export function openMap(root, o) {
   const floorAt = (x) => { const i = Math.max(0, Math.min(last, Math.floor((x + ROOM_W / 2) / STEP))); return (i + Math.max(0, Math.min(1, (x - roomX(i) - ROOM_W / 2) / HALL))) * DROP; };
   /** 수탉이 지금 있는 곳 @returns {[number, number]} */
   const roosterSpot = () => { const i = Math.max(0, Math.min(last - 1, Math.floor(ru))), x = spotX(i) + (spotX(i + 1) - spotX(i)) * (ru - i); return [x, floorAt(x) + 0.3]; };
+
+  /**
+   * 굴 벽에 붙여 둔 쪽지. 그 굴에 나오는 천적의 얼굴과 이름을 보여 준다.
+   * @param {FoeKind[]} foes @param {number} x 왼쪽 끝 @param {number} y 위쪽 끝 @param {number} line 먹선의 굵기
+   */
+  function note(foes, x, y, line) {
+    const cw = 3 * rem, ch = 2.3 * rem, gap = 0.4 * rem, pad = 0.55 * rem;
+    const nw = Math.max(foes.length * cw + (foes.length - 1) * gap, 5 * rem) + pad * 2, nh = 5.35 * rem;
+    g.save(); g.translate(x + nw / 2, y + nh / 2); g.rotate(0.022);
+    g.beginPath(); g.roundRect(-nw / 2, -nh / 2, nw, nh, 0.3 * rem); g.fillStyle = PAPER; g.fill(); g.lineWidth = line; g.strokeStyle = INK; g.stroke();
+    // 위에 붙인 테이프
+    g.save(); g.translate(0, -nh / 2); g.rotate(-0.06); g.fillStyle = 'rgba(245, 194, 54, 0.9)'; g.fillRect(-1.2 * rem, -0.36 * rem, 2.4 * rem, 0.72 * rem); g.restore();
+    g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `${0.82 * rem}px ${FONT}`; g.fillText('나오는 천적', 0, -nh / 2 + 0.98 * rem);
+    g.font = `${0.76 * rem}px ${FONT}`;
+    const row = foes.length * cw + (foes.length - 1) * gap, top = -nh / 2 + 1.62 * rem;
+    foes.forEach((kind, j) => {
+      const cx = -row / 2 + j * (cw + gap), name = `${kind}.0.idle`, f = frame(name, 0);
+      g.beginPath(); g.roundRect(cx, top, cw, ch, 0.25 * rem); g.fillStyle = BOARD; g.fill();
+      if (f) {
+        // 키를 칸에 맞추고 머리 쪽만 보이게 자른다. 천적은 모두 왼쪽을 보고 있다
+        const kf = Math.min((ch * 0.9) / f[6], (cw * 1.9) / f[3]), room = cw - f[3] * kf;
+        g.save(); g.clip();
+        draw(g, name, 0, cx + Math.max(0.1 * rem, room / 2) + f[5] * kf, top + ch * 0.95, kf);
+        g.restore();
+      }
+      g.beginPath(); g.roundRect(cx, top, cw, ch, 0.25 * rem); g.lineWidth = line * 0.8; g.strokeStyle = INK; g.stroke();
+      g.fillStyle = INK; g.fillText(FOE_TAG[kind], cx + cw / 2, top + ch + 0.62 * rem);
+    });
+    g.restore();
+  }
 
   /** @param {number} t 지금 @param {number} tq 1초에 열두 번만 바뀌는 시각. 점토 인형은 이 시각으로 움직인다 */
   function paint(t, tq) {
@@ -195,14 +244,18 @@ export function openMap(root, o) {
         else draw(g, 'patch.fat.none', 0, SX(denX), gy + 0.1 * s, k * 1.7);
         if (r.open) {
           const from = i === 0 ? 12.5 : from0 + 8.5, to = i === 0 || r.won ? from0 + ROOM_W - 2 : denX - 3;
-          /** @type {[string, number][]} 이름과 한 걸음 주기에 가는 거리 */
-          const cast = r.won ? [['chick', 1.5], ['fighter', 2.2], ['chick', 1.5], ['fighter', 2.2], ['chick', 1.5]] : i === 0 ? [['weasel', 3]] : [['weasel', 3], ['weasel', 3], ['weasel', 3]];
-          if (r.won && save.owned.hen) cast.push(['hen', 1.8]);
-          cast.forEach(([kind, stride], j) => {
+          // 되찾은 굴에는 가진 닭들이, 아직 못 되찾은 굴에는 그 굴의 천적들이 어슬렁거린다
+          /** @type {(Breed|FoeKind)[]} */ let cast;
+          if (r.won) cast = [0, 1, 2, 3, 4, 5].map((j) => /** @type {Breed} */ (mods.breeds[j % mods.breeds.length]));
+          else {
+            const foes = foesOf(stage), odd = foes.filter((f) => f !== 'weasel');
+            cast = i === 0 ? ['weasel'] : [...odd, ...Array(Math.max(1, 3 - odd.length)).fill('weasel')];
+          }
+          cast.forEach((kind, j) => {
             const mid = from + ((j + 0.5) / cast.length) * (to - from), amp = Math.max(0.4, Math.min(3.2, (to - from) / 2 - 0.5)), w = 0.22 + (j % 3) * 0.07, ph = j * 2.1 + i;
-            const x = mid + amp * Math.sin(tq * w + ph), right = Math.cos(tq * w + ph) > 0, y = gy + (0.15 + (j % 3) * 0.22) * s;
-            if (kind === 'weasel') draw(g, 'weasel.0.walk', ((right ? x : -x) / stride) * 8, SX(x), y, k, { flip: right });
-            else draw(g, `${kind}.${mods.form[/** @type {import('./sim/data.js').Breed} */ (kind)]}.walk`, ((right ? x : -x) / stride) * 8, SX(x), y, k, { flip: !right });
+            const x = mid + amp * Math.sin(tq * w + ph), right = Math.cos(tq * w + ph) > 0, y = gy + (0.15 + (j % 3) * 0.22) * s, step = ((right ? x : -x) / STRIDE[kind]) * 8;
+            if (kind in FOES) draw(g, `${kind}.0.walk`, step, SX(x), y, k, { flip: right });
+            else draw(g, `${kind}.${mods.form[/** @type {Breed} */ (kind)]}.walk`, step, SX(x), y, k, { flip: !right });
           });
         } else { g.fillStyle = 'rgba(22, 13, 8, 0.72)'; g.fillRect(left, up, wide, tall); }
       } else {
@@ -224,6 +277,7 @@ export function openMap(root, o) {
         const dim = g.createLinearGradient(x0, 0, x1, 0); dim.addColorStop(0, 'rgba(27, 17, 11, 0.92)'); dim.addColorStop(1, 'rgba(27, 17, 11, 0)');
         g.fillStyle = dim; g.fillRect(Math.min(x0, x1), up, Math.abs(x1 - x0), tall);
       }
+      if (r && r.open) note(foesOf(r.stage), left + (i > 0 ? 3.1 : 1.3) * s, up + 0.85 * rem, line);
       g.restore();
     }
 
@@ -330,7 +384,7 @@ export function openMap(root, o) {
         const st = stateOf(u);
         const tile = button('tile ' + st, '', () => { sound.play('tap'); show(u); });
         const tag = st === 'owned' ? put(el('span', 'tile-tag done'), icon('check')) : st === 'shut' ? put(el('span', 'tile-tag shut'), icon('lock')) : put(el('span', 'tile-tag'), thumb('bone.it', 0, 18), String(u.cost));
-        put(tile, artOf(u, 52), tag);
+        put(tile, artOf(u, 46), tag);
         tile.setAttribute('aria-label', `${u.name}, ${st === 'owned' ? '골랐어요' : st === 'shut' ? '아직 고를 수 없어요' : `뼈 ${u.cost}개`}`);
         tiles.push({ u, tile }); row.append(tile);
       }
