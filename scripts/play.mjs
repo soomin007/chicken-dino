@@ -2,7 +2,7 @@
 // 볼 것은 두 가지다. 다 할 줄 아는 프로그램이 이기는가, 울거나 캐지 않으면 눈에 띄게 힘든가.
 // 숫자를 바꿔 보려면 TUNE 에 적는다.   TUNE='{"FOES.weasel.hp":30,"STAGES.1.den":1500}' node scripts/play.mjs 1
 import * as data from '../game/src/sim/data.js';
-import { createBattle, step } from '../game/src/sim/battle.js';
+import { createBattle, step, canSend } from '../game/src/sim/battle.js';
 import { makeBot, POLICIES } from '../game/src/sim/bot.js';
 const { STAGES, bonesFor } = data;
 
@@ -10,6 +10,9 @@ for (const [path, v] of Object.entries(JSON.parse(process.env.TUNE ?? '{}'))) {
   const keys = path.split('.'); let o = data; for (const k of keys.slice(0, -1)) o = o[k]; o[keys.at(-1)] = v;
 }
 const SEEDS = Number(process.env.SEEDS ?? 16), LIMIT = 480;
+// 닭 한 종류만 보내 보려면 ONLY 에 적는다.   ONLY=chick node scripts/play.mjs
+// 한 종류만 보내도 다 이기는 판은 닭을 고르게 하지 못하는 판이다.
+const ONLY = process.env.ONLY;
 // 그 판에 올 때쯤 사 두었을 만한 것들
 const setups = [
   [0, '처음', {}],
@@ -32,7 +35,7 @@ setups.forEach(([si, label, owned], row) => {
     const bot = makeBot(policy); let wins = 0, time = 0, coop = 0, lost = 0, woken = 0, dug = 0, sent = 0, bones = 0, fell = 0, kills = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       const s = createBattle(stage, owned, seed);
-      while (!s.over && s.t < LIMIT) { step(s, bot(s)); s.events.length = 0; }
+      while (!s.over && s.t < LIMIT) { const input = bot(s); if (ONLY) input.send = canSend(s, ONLY) ? ONLY : null; step(s, input); s.events.length = 0; }
       if (s.over === 'win') { wins++; time += s.t; bones += bonesFor(stage, s.lost, true); }
       coop += Math.max(0, s.coop.hp) / s.coop.max; lost += s.lost; woken += s.woken; dug += s.dug; sent += s.sent; fell += s.fell; kills += s.kills;
     }
