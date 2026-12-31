@@ -13,8 +13,8 @@ const SEEDS = Number(process.env.SEEDS ?? 16), LIMIT = 480;
 // 닭 한 종류만 보내 보려면 ONLY 에 적는다.   ONLY=chick node scripts/play.mjs
 // 한 종류만 보내도 다 이기는 판은 닭을 고르게 하지 못하는 판이다.
 const ONLY = process.env.ONLY;
-// 아는 것을 하나만 재려면 POL 에 적는다.   POL=full node scripts/play.mjs 3
-const POL = process.env.POL;
+// 아는 것을 골라 재려면 POL 에 쉼표로 적는다.   POL=full,casual node scripts/play.mjs 3
+const POL = process.env.POL ? process.env.POL.split(',') : null;
 // 그 판에 올 때쯤 사 두었을 만한 것들
 const T2 = { chickTail: true, fighterTail: true };
 const setups = [
@@ -47,7 +47,7 @@ setups.forEach(([si, label, owned]) => {
   const stage = STAGES[si];
   for (const [pname, policy] of Object.entries(POLICIES)) {
     if (!stage.eggs && (pname === 'noCrow' || pname === 'neither')) continue;
-    if (POL && pname !== POL) continue;
+    if (POL && !POL.includes(pname)) continue;
     const bot = makeBot(policy); let wins = 0, time = 0, coop = 0, lost = 0, woken = 0, dug = 0, sent = 0, bones = 0, fell = 0, kills = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       const s = createBattle(stage, owned, seed);
