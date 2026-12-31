@@ -57,7 +57,7 @@ for (let i = 3; i < STAGES.length; i++) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ onFight: (index: number) => void, shop: boolean }} o shop 이 참이면 닭장을 열어 둔 채로 시작한다
+ * @param {{ onFight: (index: number) => void, onStory: (again: boolean) => void, shop: boolean }} o shop 이 참이면 닭장을 열어 둔 채로 시작한다. onStory 는 처음 이야기를 틀어 달라는 것이다(again 이면 표지 없이)
  */
 export function openMap(root, o) {
   let closed = false, raf = 0;
@@ -74,9 +74,11 @@ export function openMap(root, o) {
   let sure = false;
   const resetBtn = button('ghost small', '처음부터 다시 하기', () => {
     if (!sure) { sure = true; resetBtn.textContent = '지우려면 한 번 더 눌러요'; return; }
-    wipe(); lastUp = ''; close(); openMap(root, { onFight: o.onFight, shop: false });
+    // 다 지우고 처음 이야기부터 다시 시작한다
+    wipe(); lastUp = ''; close(); o.onStory(false);
   });
-  const head = put(el('header', 'map-head'), put(el('div', 'title'), el('h1', '', '꼬꼬질라'), words('p', 'sub', '첫 층의 [굴 여덟 곳을] [해 볼 수 있어요.]')), resetBtn, muteBtn);
+  const storyBtn = button('ghost small', '이야기 다시 보기', () => { sound.start(); sound.play('tap'); o.onStory(true); });
+  const head = put(el('header', 'map-head'), put(el('div', 'title'), el('h1', '', '꼬꼬질라'), words('p', 'sub', '첫 층의 [굴 여덟 곳을] [해 볼 수 있어요.]')), storyBtn, resetBtn, muteBtn);
 
   // 땅속 그림과, 옆의 굴로 넘기는 단추
   const view = /** @type {HTMLCanvasElement} */ (el('canvas', 'map-view')); view.setAttribute('aria-hidden', 'true');
@@ -409,7 +411,7 @@ export function openMap(root, o) {
         const buy = button('primary buy', st === 'cant' ? `뼈 ${u.cost}개가 필요해요` : `뼈 ${u.cost}개로 고르기`, () => {
           if (!armed) { armed = true; buy.classList.add('sure'); buy.textContent = '한 번 더 누르면 골라요'; return; }
           save.bones -= u.cost; save.owned[u.id] = true; store(); sound.play('buy');
-          close(); openMap(root, { onFight: o.onFight, shop: true });
+          close(); openMap(root, { ...o, shop: true });
         });
         buy.disabled = st === 'cant';
         foot = buy;
@@ -422,21 +424,10 @@ export function openMap(root, o) {
     sheet.hidden = false; closeBtn.focus({ preventScroll: true });
   }
 
-  // 처음 온 사람에게 까닭을 들려준다
-  function openIntro() {
-    const start = button('primary', '마당으로 나가기', () => { sound.start(); sound.play('tap'); save.seen.intro = true; store(); sheet.hidden = true; });
-    sheet.replaceChildren(put(el('div', 'panel intro'), thumb(`rooster.${mask}.idle`, 0, 150), el('h2', '', '알을 되찾으러 가요!'),
-      words('p', '', '어느 날 밤, 족제비가 닭장의 알을 몽땅 훔쳐서 [굴속으로 달아났지 뭐예요.]'),
-      words('p', '', '수탉 대장은 닭들을 이끌고 [알을 되찾으러 나섰어요.] 그런데 대장은 싸울 줄을 몰라요. 대신 지렁이를 캐서 닭들을 먹이고, 쓰러진 닭의 알을 [꼬끼오 울어서 깨운답니다.]'),
-      words('p', '', '땅속에는 닭의 먼 조상님이 남긴 뼈가 [묻혀 있대요.] 뼈를 닭장으로 가져오면 닭들이 [옛 모습을 하나씩 되찾을 거예요.]'),
-      put(el('div', 'actions'), start)));
-    sheet.hidden = false; start.focus({ preventScroll: true });
-  }
-
   const affordable = UPGRADES.some((u) => !save.owned[u.id] && wins >= u.from && (!u.needs || save.owned[u.needs]) && save.bones >= u.cost);
   shopBtn.classList.toggle('gold', affordable);
   if (!affordable) shopBtn.textContent = '닭장 둘러보기';
-  if (o.shop) openShop(); else if (!save.seen.intro) openIntro();
+  if (o.shop) openShop();
 
   function close() { closed = true; cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); }
   return { close };

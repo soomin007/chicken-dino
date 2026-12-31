@@ -515,7 +515,8 @@ vec2 thing(vec3 p){
 // 화면에 놓는 부품. 닭과 같은 점토로 빚어 같은 빛을 받게 한다.
 // 단추와 팻말은 높이 띄워 세워 놓고 아래에서 올려다보며 굽는다. 그래야 밝은 앞면 아래로 어두운 두께가 보인다.
 // 횃대와 모이통(uVar 6, 7)은 닭처럼 바닥에 놓고 굽는다.
-uniform float uVar;       // 0 둥근 단추, 1 넓은 단추, 2 세모 단추, 3 널판 팻말, 4 막대 틀, 5 막대 속, 6 횃대, 7 모이통, 8 꼬리표, 9 닭 딱지
+uniform float uVar;       // 0 둥근 단추, 1 넓은 단추, 2 세모 단추, 3 널판 팻말, 4 막대 틀, 5 막대 속, 6 횃대, 7 모이통, 8 꼬리표, 9 닭 딱지, 10 제목
+uniform highp sampler2D uSdf;      // 제목 글자의 거리장. R 앞 글자, G 뒤 글자와 꼬리, B 볏. 값은 단위 길이다
 uniform vec4 uUi;         // 반 너비, 반 높이, 눌린 정도, 갈래(팻말의 끈, 모이통에 담긴 양)
 float rbox2(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 // 납작한 모양을 앞뒤로 두껍게 한다. 모서리는 둥글린다
@@ -590,6 +591,17 @@ vec2 thing(vec3 p){
     // 막대 속: 틀의 홈에 꼭 맞는 점토 가래
     float d2 = rbox2(q.xy, vec2(W - 0.26, H - 0.23), H - 0.23);
     return vec2(ext(d2, q.z - 0.20, 0.10, 0.09), 1.0);
+  }
+  if (uVar > 9.5){
+    // 제목: 글꼴로 쓴 글자의 모양을 거리장 그림으로 받아 두껍게 빚는다. 넓적한 뒤판 위에 글자와 볏을 얹는다
+    vec3 g = p - vec3(0.0, 6.0, 0.0);
+    float far = length(max(abs(g.xy) - vec2(W, H), 0.0));      // 그림 밖에서는 그림 끝까지의 거리를 더한다
+    vec3 s = textureLod(uSdf, clamp(g.xy / (2.0 * vec2(W, H)) + 0.5, 0.0, 1.0), 0.0).rgb + far;
+    vec2 res = vec2(ext(min(s.r, min(s.g, s.b)) - 0.27, g.z + 0.17, 0.20, 0.10), 2.0);
+    res = un(res, vec2(ext(s.b, g.z - 0.13, 0.25, 0.13), 7.0));
+    res = un(res, vec2(ext(s.r, g.z - 0.21, 0.31, 0.12), 1.0));
+    res = un(res, vec2(ext(s.g, g.z - 0.21, 0.31, 0.12), 6.0));
+    return res;
   }
   if (uVar > 8.5){
     // 닭 딱지: 밝게 칠한 나무 딱지. 위쪽은 얕게 파내어 하늘빛으로 칠한 창이고(닭이 여기 보인다), 아래쪽 띠에는 값을 적는다
@@ -762,7 +774,7 @@ vec3 albedo(vec3 p, float id, out float gloss){
   if (id == 1.0) c = mix(c, vec3(0.012, 0.008, 0.007), smoothstep(0.02, -0.02, denHole(b) - 0.02) * smoothstep(1.55, 0.75, b.z));
 #endif
 #if KIND == 11
-  if (id == 1.0 && uVar > 2.5 && (uVar < 4.5 || uVar > 5.5)) c *= 0.90 + 0.13 * sin(b.y * 9.0 + vnoise(b * vec3(0.5, 3.0, 3.0)) * 5.0);
+  if (id == 1.0 && uVar > 2.5 && uVar < 9.5 && (uVar < 4.5 || uVar > 5.5)) c *= 0.90 + 0.13 * sin(b.y * 9.0 + vnoise(b * vec3(0.5, 3.0, 3.0)) * 5.0);
 #endif
 #if KIND == 10
   if (id == 1.0){

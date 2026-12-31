@@ -1,10 +1,11 @@
 // @ts-check
 // 처음 뜨는 곳. 그림을 불러오고 지도와 싸움 사이를 오간다.
 import { loadAtlas, baseFiles, filesFor, loaded, fetchAll } from './assets.js';
-import { load, save, adopt } from './save.js';
+import { load, save, adopt, store } from './save.js';
 import { openMap } from './mapscreen.js';
 import { openBattle } from './battlescreen.js';
-import { battleLooks, roosterMask } from './looks.js';
+import { battleLooks } from './looks.js';
+import { openOpening, openingFiles, coverFiles } from './opening.js';
 import { STAGES } from './sim/data.js';
 import { TOUCH } from './dom.js';
 import * as sound from './sound.js';
@@ -47,7 +48,21 @@ function wait(text, part, stuck = false) {
 /** @param {boolean} shop */
 function showMap(shop) {
   current?.close();
-  current = openMap(root, { onFight: fight, shop });
+  current = openMap(root, { onFight: fight, onStory: () => story(true), shop });
+}
+
+/** 처음 이야기를 들려준다. 끝나면 지도로 간다 @param {boolean} again 지도에서 다시 보는 때. 표지 없이 바로 시작한다 */
+async function story(again) {
+  current?.close(); current = null;
+  const files = openingFiles();
+  if (again && !loaded(files)) {
+    const text = '이야기책을 펴는 중이에요.';
+    wait(text, 0);
+    try { await fetchAll(files, (done, all) => wait(text, done / all)); } catch (e) { wait(FAILED, 0, true); console.error(e); return; }
+  }
+  // 처음 온 사람은 표지를 보는 동안 나머지 그림을 받는다. 못 받은 그림이 있어도 이야기는 시작한다
+  const ready = fetchAll(files).catch(() => {});
+  current = openOpening(root, () => { save.seen.intro = true; store(); showMap(false); }, { again, ready });
 }
 
 /** @param {number} index */
@@ -76,9 +91,9 @@ async function boot(kept) {
   if (kept && kept.save) adopt(kept.save);
   sound.setMuted(save.mute);
   document.addEventListener('pointerdown', () => sound.start(), { once: true });
-  // 받을 것은 글꼴 두 벌, 그림 자리표, 소품 그림, 그리고 처음 온 사람에게는 이야기에 서 있는 수탉이다
+  // 받을 것은 글꼴 두 벌, 그림 자리표, 소품 그림, 그리고 처음 온 사람에게는 이야기의 표지에 드는 그림이다
   let got = 0;
-  const all = save.seen.intro ? 4 : 5;
+  const fresh = !save.seen.intro, all = fresh ? 5 : 4;
   const step = () => { waitBox.style.setProperty('--p', String(Math.min(1, ++got / all))); };
   // 화면이 뜬 뒤에 글자의 모양이 바뀌지 않게, 게임이 쓰는 글자의 글꼴을 그림과 함께 기다린다
   const text = GLYPHS + ' 0123456789.,/+!?()';
@@ -88,12 +103,12 @@ async function boot(kept) {
   /** @type {Promise<unknown>|null} */ let first = null;
   try {
     await loadAtlas(); step();
-    if (!save.seen.intro) first = fetchAll(filesFor([`rooster.${roosterMask(save.owned)}.idle`])).then(step, step);
+    if (fresh) first = fetchAll(coverFiles()).then(step, step);
     await fetchAll(baseFiles()); step();
   } catch (e) { wait(FAILED, 0, true); console.error(e); return; }
-  // 글꼴이나 이야기의 수탉이 아주 늦으면 기다리지 않고 시작한다
+  // 글꼴이나 표지의 그림이 아주 늦으면 기다리지 않고 시작한다
   await Promise.race([Promise.all([fonts, first]), new Promise((done) => setTimeout(done, 3000))]);
-  showMap(false);
+  if (fresh) story(false); else showMap(false);
 }
 
 // 페이지가 새 판으로 바뀌어 다시 뜰 때, 저장이 막힌 곳에서도 하던 것을 잃지 않게 맡겨 둔다

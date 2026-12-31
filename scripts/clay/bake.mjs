@@ -44,6 +44,8 @@ export async function open() {
         gl.viewport(c.x, 0, c.w, height); gl.scissor(c.x, 0, c.w, height);
         set('uOrigin', [c.x, 0]); set('uCell', [c.w, height]); set('uScale', c.unit); set('uYaw', c.yaw); set('uBoil', c.boil); set('uLook', c.look);
         for (const [k, v] of Object.entries(c.u)) set(k, v);
+        // 제목 글자처럼 모양을 그림(거리장)으로 받는 것은 둘째 자리에 그 그림을 건다. 첫째 자리에는 굽는 중인 그림이 걸려 있다
+        const sl = gl.getUniformLocation(P, 'uSdf'); if (sl) { gl.uniform1i(sl, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, (c.tex && globalThis.sdfs?.[c.tex]) || null); gl.activeTexture(gl.TEXTURE0); }
         const fl = gl.getUniformLocation(P, 'uFrame'); const one = new Uint8Array(4);
         for (let i = 0; i < spp; i++) { gl.uniform1i(fl, i); gl.drawArrays(gl.TRIANGLES, 0, 3); if (i % 16 === 15) { gl.flush(); await new Promise((r) => setTimeout(r, 0)); } }
       }
@@ -58,11 +60,11 @@ export async function open() {
       const r = c.it ?? { kind: 0, ...rig(c.breed, c.back ?? {}, c.pose) }; const yw = c.yaw ?? yaw; const cy = Math.cos(yw); const s = unit / r.size;
       const L = Math.min(r.left * cy, r.right * cy), R = Math.max(r.left * cy, r.right * cy);
       const w = c.w ?? Math.round(((R - L) + (c.pad ?? 0.55)) / s);
-      const o = { kind: r.kind, x, w, u: r.u, unit: s, yaw: yw, boil: c.boil ?? 0, look: [c.lookX ?? (L + R) / 2, height * 0.5 * s - (c.floor ?? floor) / r.size] }; x += w; return o; });
+      const o = { kind: r.kind, x, w, u: r.u, unit: s, yaw: yw, boil: c.boil ?? 0, look: [c.lookX ?? (L + R) / 2, height * 0.5 * s - (c.floor ?? floor) / r.size], tex: r.tex }; x += w; return o; });
     const [png, ms, err] = await p.evaluate((a) => globalThis.bakeOne(a), { list, width: x, height, spp, tilt, sprite, shadow, ground: hex(ground), wall: hex(wall), exposure });
     writeFileSync(out, Buffer.from(png.split(',')[1], 'base64')); if (err) console.log('gl 오류', err);
     return { width: x, height, ms, cells: list.map((c) => ({ x: c.x, w: c.w, unit: c.unit, look: c.look })) };
   };
-  return { bake, close: () => b.close() };
+  return { bake, page: p, close: () => b.close() };
 }
 export { rig, weasel, beast, snake, egg, coop, den, field, burrow, patch, icon, denIn };

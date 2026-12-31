@@ -33,10 +33,11 @@ for (const c of CASES) {
   const got = () => `${files}개 ${Math.round(bytes / 1024)}KB`;
   if (c.save) await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(c.save)]);
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'commit' });   // 다 받을 때까지 기다리지 않고, 화면이 뜨는 때를 잰다
-  await page.waitForSelector('.map', { timeout: 180000 });
+  await page.waitForSelector('.map, .opening', { timeout: 180000 });
   const tMap = await page.evaluate(() => performance.now()), atMap = got();
-  const start = page.locator('.intro .primary');
-  if (await start.count()) await start.click();
+  // 처음 온 사람은 이야기의 표지를 본다. 건너뛰고 지도로 간다
+  const skip = page.locator('.opening .skip');
+  if (await skip.count()) { await skip.click(); await page.waitForSelector('.map'); }
   await page.waitForTimeout(c.rest);
   const t1 = Date.now();
   await page.click('.go');

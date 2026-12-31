@@ -66,13 +66,43 @@ const states = async (p, list, timeout = 45000) => {
   }
 };
 
+/** 처음 이야기에서 찍어 볼 때(초) */
+const STORY = [1.2, 2.6, 4.9, 5.9, 7.3, 8.95, 9.7, 11.3, 13.6, 15.0, 15.9, 16.6, 18.4];
+/** 처음 이야기를 그때그때에 멈춰 세워 찍는다. 마지막 한 장은 장면의 이름으로 찍힌다 @param {import('playwright').Page} p @param {string} name @param {number[]} times */
+const story = async (p, name, times) => {
+  for (let i = 0; i < times.length; i++) {
+    await p.evaluate((at) => /** @type {any} */ (window).__story.seek(at), /** @type {number} */ (times[i])); await p.waitForTimeout(450);
+    if (i < times.length - 1) await p.screenshot({ path: `${OUT}${name}-${String(times[i]).replace('.', '_')}.png` });
+  }
+};
+
 /**
  * 장면: 이름, 화면 크기, 미리 넣어 둘 저장, 주소 뒤에 붙일 것, 찍기 전에 할 일
  * @type {{ name: string, size: keyof typeof SIZES, save?: object, query?: string, run: (page: import('playwright').Page) => Promise<void> }[]}
  */
 const SCENES = [
-  { name: 'intro-wide', size: 'wide', run: async () => {} },
-  { name: 'intro-tiny', size: 'tiny', run: async () => {} },
+  // 처음 온 사람이 보는 표지
+  { name: 'cover-wide', size: 'wide', run: async (p) => { await p.waitForTimeout(600); } },
+  { name: 'cover-tiny', size: 'tiny', run: async (p) => { await p.waitForTimeout(600); } },
+  { name: 'cover-desk', size: 'desk', run: async (p) => { await p.waitForTimeout(600); } },
+  // 처음 이야기의 장면들. 그때에 멈춰 세워 놓고 찍는다
+  { name: 'story-wide', size: 'wide', query: '?story=1.2', run: (p) => story(p, 'story-wide', STORY) },
+  { name: 'story-tiny', size: 'tiny', query: '?story=1.2', run: (p) => story(p, 'story-tiny', [5.9, 15.9, 18.4]) },
+  { name: 'story-phone', size: 'phone', query: '?story=1.2', run: (p) => story(p, 'story-phone', [9.7, 18.4]) },
+  { name: 'story-desk', size: 'desk', query: '?story=1.2', run: (p) => story(p, 'story-desk', [2.6, 7.3, 18.4]) },
+  // 표지에서 이야기를 끝까지 듣고 지도로 나간다
+  { name: 'story-end-wide', size: 'wide', query: '?speed=6', run: async (p) => {
+    await p.locator('.tale-row .primary:not([hidden])').tap(); await p.waitForSelector('.logo.slam', { timeout: 15000 }); await p.waitForTimeout(1300);
+    await p.screenshot({ path: `${OUT}story-end-wide-1.png` });
+    await p.locator('.tale-row .primary:not([hidden])').tap(); await p.waitForSelector('.map'); await p.waitForTimeout(700);
+    if (!(await p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}').seen?.intro, KEY))) throw new Error('이야기를 들었다는 것이 저장되지 않음');
+  } },
+  // 건너뛰면 바로 지도로 간다. 지도에서 다시 볼 수 있다
+  { name: 'story-skip-tiny', size: 'tiny', run: async (p) => {
+    await p.locator('.skip').tap(); await p.waitForSelector('.map'); await p.waitForTimeout(500);
+    await p.locator('.map-head .small').first().tap(); await p.waitForSelector('.opening'); await p.waitForTimeout(1500);
+    if (await p.locator('.logo:not([hidden])').count()) throw new Error('다시 볼 때 표지가 뜸');
+  } },
   { name: 'map-wide', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async () => {} },
   // 끌어서 옆의 굴로 넘긴다. 못 가는 굴은 보기만 하고, 되찾은 굴로 돌아가면 수탉이 달려간다
   { name: 'map-swipe', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async (p) => {
@@ -161,7 +191,7 @@ const SCENES = [
 
 /** 화면에 보이는 글씨 상자들이 서로 겹치거나 게임 상자 밖으로 나갔는지 잰다 */
 const measure = () => {
-  const sel = '.bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .turn, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
+  const sel = '.tale, .skip, .logo, .tale-row .primary, .bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .turn, .brief, .go, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
   const sheetOpen = !!document.querySelector('.sheet:not([hidden])');
   /** @type {{ e: Element, r: DOMRect }[]} */
   const boxes = [];
@@ -203,7 +233,7 @@ for (const sc of SCENES) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   if (sc.save) await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('put')) { localStorage.setItem(k, v); sessionStorage.setItem('put', '1'); } }, [KEY, JSON.stringify({ wins: {}, bones: 0, owned: {}, seen: {}, mute: true, runs: 0, ...sc.save })]);
   await page.goto(`http://127.0.0.1:${PORT}/${sc.query ?? ''}`);
-  await page.waitForSelector('.map', { timeout: 20000 });
+  await page.waitForSelector('.map, .opening', { timeout: 20000 });
   // 화면이 뜬 순간에 그 글자의 글꼴 조각이 다 와 있어야 글자가 나중에 몇 개씩 따로 바뀌지 않는다
   const fontsReady = await page.evaluate(() => { const t = document.getElementById('app')?.textContent ?? ''; return document.fonts.check('16px Jua', t) && document.fonts.check('16px "Bagel Fat One"', t); });
   if (!fontsReady) errors.push('글꼴이 덜 온 채로 화면이 떴음 (인터넷이 느릴 때에도 이렇게 나옴)');

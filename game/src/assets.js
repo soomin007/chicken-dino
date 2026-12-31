@@ -78,7 +78,7 @@ export async function loadAtlas() {
 /** 어느 화면에나 쓰는 소품 그림의 파일 @returns {string[]} */
 export function baseFiles() { return [...atlas.sheets.filter((n) => n.startsWith('base')), ...UI_BASE]; }
 /** 어느 화면에나 나오는 단추와 팻말의 그림. style.css 가 바탕 그림으로 쓰는데, 미리 받아 두어 화면이 뜰 때 한꺼번에 보이게 한다 */
-const UI_BASE = ['go-comb-0', 'go-comb-1', 'go-milk-0', 'go-milk-1', 'go-yolk-0', 'go-yolk-1', 'btn-milk', 'board'].map((n) => `ui/${n}.webp`);
+const UI_BASE = ['go-comb-0', 'go-comb-1', 'go-milk-0', 'go-milk-1', 'go-yolk-0', 'go-yolk-1', 'btn-milk', 'board', 'logo'].map((n) => `ui/${n}.webp`);
 /** 싸움 화면의 부품 그림 */
 export const UI_BATTLE = ['arrow', 'trough', 'slot', 'plank', 'btn-comb', 'bar-0', 'bar-1', 'bar-2', 'sign', 'go-leaf-0'].map((n) => `ui/${n}.webp`);
 
@@ -180,6 +180,30 @@ export function drawBg(ctx, scene, camX, s, gy, W, H, x0 = 0, x1 = W) {
       ctx.drawImage(im, 0, im.height - strip, im.width, strip, 0, n % 2 ? 0 : -sh, w, sh); ctx.restore();
     }
   }
+}
+
+/** @type {Map<string, { canvas: HTMLCanvasElement, ax: number, ay: number }>} */
+const shades = new Map();
+/**
+ * 그림 한 장의 몸만 한 가지 색으로 칠한 것. 바닥에 드리운 옅은 그림자는 뺀다. 아직 받지 않은 그림이면 받아 두기만 하고 null 을 준다.
+ * @param {string} name @param {number} i @param {string} color '#rrggbb'
+ * @returns {{ canvas: HTMLCanvasElement, ax: number, ay: number }|null} ax, ay 는 발 디딘 자리
+ */
+export function silhouette(name, i, color) {
+  const f = frame(name, i); if (!f) return null;
+  const key = `${name}.${f[1]}.${f[2]}.${color}`, had = shades.get(key); if (had) return had;
+  const sheet = /** @type {string} */ (atlas.sheets[f[0]]), im = images.get(sheet);
+  if (!im) { image(sheet, false); return null; }
+  const c = document.createElement('canvas'); c.width = f[3]; c.height = f[4];
+  const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null;
+  g.drawImage(im, f[1], f[2], f[3], f[4], 0, 0, f[3], f[4]);
+  const d = g.getImageData(0, 0, f[3], f[4]), a = d.data, n = parseInt(color.slice(1), 16);
+  for (let p = 0; p < a.length; p += 4) {
+    const v = Math.min(1, Math.max(0, (/** @type {number} */ (a[p + 3]) / 255 - 0.62) / 0.3));
+    a[p] = n >> 16; a[p + 1] = (n >> 8) & 255; a[p + 2] = n & 255; a[p + 3] = Math.round(v * 255);
+  }
+  g.putImageData(d, 0, 0);
+  const out = { canvas: c, ax: f[5], ay: f[6] }; shades.set(key, out); return out;
 }
 
 /** @param {string} scene @returns {Bg|null} */

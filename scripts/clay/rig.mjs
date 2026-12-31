@@ -203,5 +203,10 @@ export function ui(v, { w = 1.5, h = 1.5, press = 0, opt = 0, colors = ['f6c634'
   const [a, b2, c2 = 'e6d6ac', d2 = a] = colors, flat = v === 6 || v === 7;
   return { kind: 11, size: 1, left: -w - 0.3, right: w + 0.3, top: flat ? h : 6 + h, u: { uP: pal(a, b2, c2, d2, a, a, 'e8998c', a), uVar: v, uUi: [w, h, press, opt] } };
 }
+/** 제목. 글자의 모양은 logo.mjs 가 거리장 그림으로 만들어 넘긴다. colors 는 앞 글자, 뒤판, 뒤 글자, 볏의 색 */
+export function logo({ w, h, colors }) {
+  const [a, b2, c2, d2] = colors;
+  return { kind: 11, size: 1, left: -w - 0.3, right: w + 0.3, top: 6 + h, tex: 'logo', u: { uP: pal(a, b2, a, c2, d2, a, 'e8998c', a), uVar: 10, uUi: [w, h, 0, 0] } };
+}
 /** 굴속에 있는 천적의 굴: 풀 대신 마른 짚이 덮여 있다 */
 export function denIn() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('6b4a32', '8f887c', '8f887c', 'c9a85c', 'd2b56a', 'c9a85c', 'c9a85c', 'c9a85c') } }; }

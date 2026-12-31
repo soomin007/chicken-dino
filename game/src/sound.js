@@ -89,6 +89,13 @@ const SOUNDS = {
   dash: [0.2, () => { tone('sawtooth', 620, 980, 0.16, 0.13, 0, 18); noise(0.12, 0.08, 'highpass', 2000); }],
   sack: [0.2, () => { tone('triangle', 700, 500, 0.08, 0.18); tone('triangle', 900, 700, 0.1, 0.16, 0.08); }],
   grow: [0.2, () => { tone('triangle', 440, 660, 0.1, 0.18); tone('triangle', 660, 990, 0.14, 0.18, 0.1); }],
+  // 처음 이야기: 병아리의 삐약, 살금살금 걷는 족제비, 밤과 아침, 솟아오르는 그림자, 쿵 내려앉는 제목
+  cheep: [0.05, () => { tone('sine', 1500, 2100, 0.06, 0.07); tone('sine', 1700, 2300, 0.06, 0.06, 0.1); }],
+  sneak: [0.05, () => tone('triangle', 208, 174, 0.09, 0.2)],
+  night: [1, () => [659, 523, 392].forEach((f, i) => tone('sine', f, f, 0.5, 0.14, i * 0.22))],
+  dawn: [1, () => [392, 494, 587].forEach((f, i) => tone('triangle', f, f, 0.2, 0.14, i * 0.12))],
+  loom: [1, () => { tone('sine', 62, 46, 1.1, 0.5); tone('sawtooth', 124, 92, 0.9, 0.1); noise(0.6, 0.16, 'lowpass', 260); tone('triangle', 311, 294, 0.8, 0.1, 0.15); }],
+  title: [1, () => { tone('sine', 100, 36, 0.3, 0.55); noise(0.14, 0.22, 'lowpass', 500); [392, 523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, i === 4 ? 0.5 : 0.16, 0.2, 0.22 + i * 0.1)); }],
 };
 
 /** @param {keyof typeof SOUNDS} name */
