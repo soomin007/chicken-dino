@@ -1,14 +1,20 @@
 // @ts-check
 // 처음 뜨는 곳. 그림을 불러오고 지도와 싸움 사이를 오간다.
-import { loadAtlas, ensure } from './assets.js';
+import { loadAtlas, baseFiles, filesFor, loaded, fetchAll } from './assets.js';
 import { load, save, adopt } from './save.js';
 import { openMap } from './mapscreen.js';
 import { openBattle } from './battlescreen.js';
-import { el, TOUCH } from './dom.js';
+import { battleLooks, roosterMask } from './looks.js';
+import { STAGES } from './sim/data.js';
+import { TOUCH } from './dom.js';
 import * as sound from './sound.js';
 import { GLYPHS } from './glyphs.js';
 
 const root = /** @type {HTMLElement} */ (document.getElementById('app'));
+/** 기다리는 화면. index.html 에 처음부터 적혀 있어서 모듈을 받기 전에도 보인다 */
+const waitBox = /** @type {HTMLElement} */ (root.querySelector('.loading'));
+const waitText = /** @type {HTMLElement} */ (waitBox.querySelector('p'));
+const FAILED = '그림을 불러오지 못했어요. 페이지를 새로 고쳐 주세요.';
 /** @type {{ close: () => void }|null} */
 let current = null;
 
@@ -29,8 +35,14 @@ fit();
 window.addEventListener('resize', fit);
 window.addEventListener('orientationchange', fit);
 
-/** @param {string} text */
-function say(text) { root.replaceChildren(el('p', 'loading', text)); }
+/**
+ * 기다리는 화면을 보인다. 알 속이 차오른 만큼이 받은 만큼이다.
+ * @param {string} text @param {number} part 0에서 1까지 @param {boolean} [stuck] 더 기다려도 소용없을 때
+ */
+function wait(text, part, stuck = false) {
+  waitText.textContent = text; waitBox.style.setProperty('--p', String(part)); waitBox.classList.toggle('stuck', stuck);
+  if (root.firstElementChild !== waitBox || root.childElementCount !== 1) root.replaceChildren(waitBox);
+}
 
 /** @param {boolean} shop */
 function showMap(shop) {
@@ -41,12 +53,19 @@ function showMap(shop) {
 /** @param {number} index */
 async function fight(index) {
   sound.start();
+  const stage = /** @type {import('./sim/data.js').Stage} */ (STAGES[index]);
+  const files = filesFor(battleLooks(stage, save.owned), [stage.scene]);
   current?.close(); current = null;
-  say('굴로 가는 중입니다.');
   try {
+    // 지도를 보는 동안 미리 받아 두므로 보통은 기다리지 않는다
+    if (!loaded(files)) {
+      const text = '살금살금 굴로 내려가는 중이에요.';
+      wait(text, 0);
+      await fetchAll(files, (done, all) => wait(text, done / all));
+    }
     current = await openBattle(root, index, (next) => { if (next === 'again') fight(index); else showMap(next === 'shop'); });
   } catch (e) {
-    say('그림을 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.');
+    wait(FAILED, 0, true);
     console.error(e);
   }
 }
@@ -57,12 +76,22 @@ async function boot(kept) {
   if (kept && kept.save) adopt(kept.save);
   sound.setMuted(save.mute);
   document.addEventListener('pointerdown', () => sound.start(), { once: true });
-  // 글꼴은 글자 묶음별로 조각나 있어서, 그냥 두면 화면이 뜬 뒤에 글자가 몇 개씩 따로 바뀐다. 게임이 쓰는 글자의 조각을 그림과 함께 미리 받는다
+  // 받을 것은 글꼴 두 벌, 그림 자리표, 소품 그림, 그리고 처음 온 사람에게는 이야기에 서 있는 수탉이다
+  let got = 0;
+  const all = save.seen.intro ? 4 : 5;
+  const step = () => { waitBox.style.setProperty('--p', String(Math.min(1, ++got / all))); };
+  // 화면이 뜬 뒤에 글자의 모양이 바뀌지 않게, 게임이 쓰는 글자의 글꼴을 그림과 함께 기다린다
   const text = GLYPHS + ' 0123456789.,/+!?()';
-  const fonts = Promise.all([document.fonts?.load('20px Jua', text), document.fonts?.load('20px "Bagel Fat One"', text)]).catch(() => {});
-  try { await loadAtlas(); } catch (e) { say('그림을 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.'); console.error(e); return; }
-  // 처음 이야기에 서 있는 수탉도 함께 받아 둔다. 글꼴이나 그림이 아주 늦으면 기다리지 않고 시작한다
-  const first = save.seen.intro ? null : ensure('rooster.0.').catch(() => {});
+  /** @param {string} font */
+  const font = (font) => (document.fonts ? document.fonts.load(font, text) : Promise.resolve()).then(step, step);
+  const fonts = Promise.all([font('20px Jua'), font('20px "Bagel Fat One"')]);
+  /** @type {Promise<unknown>|null} */ let first = null;
+  try {
+    await loadAtlas(); step();
+    if (!save.seen.intro) first = fetchAll(filesFor([`rooster.${roosterMask(save.owned)}.idle`])).then(step, step);
+    await fetchAll(baseFiles()); step();
+  } catch (e) { wait(FAILED, 0, true); console.error(e); return; }
+  // 글꼴이나 이야기의 수탉이 아주 늦으면 기다리지 않고 시작한다
   await Promise.race([Promise.all([fonts, first]), new Promise((done) => setTimeout(done, 3000))]);
   showMap(false);
 }

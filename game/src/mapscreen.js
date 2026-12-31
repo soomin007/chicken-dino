@@ -4,8 +4,8 @@
 import { el, button, put, words, icon } from './dom.js';
 import { STAGES, UPGRADES, modsOf } from './sim/data.js';
 import { save, store, wipe, winCount } from './save.js';
-import { draw, drawBg, ensure, ensureBg, thumb, px } from './assets.js';
-import { roosterMask, ROOSTER_BIT } from './looks.js';
+import { draw, drawBg, thumb, px, filesFor, prefetch } from './assets.js';
+import { roosterMask, battleLooks, ROOSTER_BIT } from './looks.js';
 import * as sound from './sound.js';
 
 /**
@@ -87,6 +87,7 @@ export function openMap(root, o) {
   if (picked < 0) picked = rooms.length - 1;
   const goBtn = button('primary go', '', () => { sound.start(); sound.play('tap'); o.onFight(picked); });
 
+  let live = false;   // 화면을 다 짠 뒤에야 참이 된다
   /** 굴을 하나 골라 그 설명을 보인다 @param {number} i */
   function pick(i) {
     picked = i;
@@ -103,6 +104,7 @@ export function openMap(root, o) {
     goBtn.hidden = !r || !r.open;
     goBtn.textContent = r && r.won ? '다시 싸우기' : '싸우러 가기';
     goBtn.classList.toggle('primary', !(r && r.won)); goBtn.classList.toggle('ghost', !!(r && r.won));
+    if (live) ahead();
   }
   pick(picked);
 
@@ -111,8 +113,9 @@ export function openMap(root, o) {
   root.replaceChildren(screen);
 
   // 굴마다 작은 그림을 움직인다. 점토 인형답게 1초에 열두 장만 바꾼다
-  ensure(`rooster.${mask}.`).catch(() => {});
-  for (const s of STAGES) ensureBg(s.scene).catch(() => {});
+  // 고른 굴의 싸움에 나올 그림을 조용히 미리 받아 둔다
+  const ahead = () => { const r = rooms[picked]; if (r && r.open) prefetch(filesFor(battleLooks(r.stage, save.owned), [r.stage.scene])); };
+  ahead(); live = true;
   /** @param {{ c: HTMLCanvasElement, index: number }} v @param {number} t */
   function paint(v, t) {
     const stage = /** @type {Stage} */ (STAGES[v.index]), c = v.c, W = c.clientWidth, H = c.clientHeight;
@@ -162,7 +165,7 @@ export function openMap(root, o) {
     /** @param {Upgrade} u @returns {'owned'|'shut'|'cant'|'can'} */
     const stateOf = (u) => save.owned[u.id] ? 'owned' : wins < u.from || (u.needs && !save.owned[u.needs]) ? 'shut' : save.bones < u.cost ? 'cant' : 'can';
     /** @param {Upgrade} u @param {number} size */
-    const artOf = (u, size) => { const bit = ROOSTER_BIT[u.id]; return bit ? thumb(`rooster.${mask | bit}.idle`, 0, size, `rooster.${mask | bit}.`) : thumb(/** @type {string} */ (UP_ART[u.id]), 0, size); };
+    const artOf = (u, size) => { const bit = ROOSTER_BIT[u.id]; return bit ? thumb(`rooster.${mask | bit}.idle`, 0, size) : thumb(/** @type {string} */ (UP_ART[u.id]), 0, size); };
     /** @type {{ u: Upgrade, tile: HTMLButtonElement }[]} */
     const tiles = [];
     for (const [group, title] of GROUPS) {
@@ -208,7 +211,7 @@ export function openMap(root, o) {
   // 처음 온 사람에게 까닭을 들려준다
   function openIntro() {
     const start = button('primary', '마당으로 나가기', () => { sound.start(); sound.play('tap'); save.seen.intro = true; store(); sheet.hidden = true; });
-    sheet.replaceChildren(put(el('div', 'panel intro'), thumb(`rooster.${mask}.idle`, 0, 150, `rooster.${mask}.`), el('h2', '', '알을 되찾으러 갑니다'),
+    sheet.replaceChildren(put(el('div', 'panel intro'), thumb(`rooster.${mask}.idle`, 0, 150), el('h2', '', '알을 되찾으러 갑니다'),
       words('p', '', '족제비가 닭장의 알을 훔쳐 [굴속으로 달아났습니다.] 수탉은 닭들을 데리고 [알을 되찾으러 내려갑니다.]'),
       words('p', '', '수탉은 싸우지 못합니다. 대신 지렁이를 캐서 닭들을 먹이고, 쓰러진 닭의 알을 [울음으로 다시 깨웁니다.]'),
       words('p', '', '땅속에는 닭의 먼 조상이 남긴 뼈가 [묻혀 있습니다.] 뼈를 닭장으로 가져오면 닭들이 [옛 모습을 하나씩 되찾습니다.]'),

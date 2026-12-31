@@ -5,8 +5,8 @@ import { createView } from './battleview.js';
 import { createBattle, step, canSend } from './sim/battle.js';
 import { TICK, BREEDS, MOST_BIRDS, STAGES, bonesFor } from './sim/data.js';
 import { save, store } from './save.js';
-import { ensure, ensureBg, thumb } from './assets.js';
-import { roosterMask } from './looks.js';
+import { fetchAll, filesFor, thumb } from './assets.js';
+import { roosterMask, battleLooks } from './looks.js';
 import * as sound from './sound.js';
 
 /**
@@ -49,7 +49,7 @@ const SLOTS = 5;
 export async function openBattle(root, index, onDone) {
   const stage = /** @type {import('./sim/data.js').Stage} */ (STAGES[index]);
   const mask = roosterMask(save.owned);
-  await Promise.all([ensure(`rooster.${mask}.`), ensureBg(stage.scene)]);
+  await fetchAll(filesFor(battleLooks(stage, save.owned), [stage.scene]));
   save.runs++; store();
   const b = createBattle(stage, save.owned, save.runs * 7919 + index * 31 + 1);
   // 확인용: 주소에 ?bot=full 을 붙이면 프로그램이 대신 싸우고, ?speed=4 를 붙이면 빨리 감는다
