@@ -24,18 +24,13 @@ const snaps = async (p, name, waits) => { await p.click('.go'); await p.waitForS
 const fight = async (p, wait) => { await p.click('.go'); await p.waitForSelector('.battle'); await p.waitForTimeout(wait); };
 /** 안내 문구에 이 말이 뜰 때까지 기다린다 @param {import('playwright').Page} p @param {string} text */
 const hintHas = (p, text) => p.waitForFunction((t) => { const h = document.querySelector('.hint'); return !!h && !h.hasAttribute('hidden') && (h.textContent ?? '').includes(t); }, text, { timeout: 12000 });
-/** 그림 속의 한 곳을 손가락으로 누른다. 화면을 돌려 그린 때에도 같은 곳을 누른다 @param {import('playwright').Page} p @param {number} fx @param {number} fy 그림의 가로세로에서 차지하는 자리(0에서 1) */
-const tapWorld = async (p, fx, fy) => {
-  const box = await p.locator('.world').boundingBox(); if (!box) throw new Error('세상이 안 보임');
-  const turned = await p.evaluate(() => document.documentElement.classList.contains('turned'));
-  if (turned) await p.touchscreen.tap(box.x + box.width * (1 - fy), box.y + box.height * fx);
-  else await p.touchscreen.tap(box.x + box.width * fx, box.y + box.height * fy);
-};
-/** 손가락으로 지렁이 밭을 눌러 가고, 병아리를 보내고, 오른쪽 단추를 누르고 있어 본다 @param {import('playwright').Page} p */
+/** 손가락으로 오른쪽 단추를 눌러 지렁이 밭까지 가고, 병아리를 보내고, 오른쪽 단추를 누르고 있어 본다 @param {import('playwright').Page} p */
 const touchPlay = async (p) => {
   await fight(p, 2900);
-  await p.waitForSelector('.card.gone');   // 판의 이름이 걷히기 전에 누르면 소개만 건너뛰고 수탉은 가지 않는다
-  await tapWorld(p, 0.5, 0.7);   // 판을 시작하면 첫 지렁이 밭이 화면 가운데에 온다
+  await p.waitForSelector('.card.gone');
+  // 수탉은 7에 서 있고 첫 지렁이 밭은 9에 있다(너비 1.5). 1초에 6.4를 걸으니 0.3초만 누르고 있으면 밭 위에 선다
+  await p.locator('.mv-r').dispatchEvent('pointerdown', { pointerId: 5, bubbles: true }); await p.waitForTimeout(300);
+  await p.locator('.mv-r').dispatchEvent('pointerup', { pointerId: 5, bubbles: true });
   await hintHas(p, '모이가 모였으면');
   await p.locator('.bird').first().tap(); await p.waitForTimeout(1200); await p.locator('.bird').first().tap();
   await hintHas(p, '오른쪽 끝의');

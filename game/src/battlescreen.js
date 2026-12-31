@@ -1,6 +1,6 @@
 // @ts-check
 // 싸움 화면. 규칙을 돌리고, 조작을 받고, 위쪽의 막대와 아래쪽의 단추를 그 상태에 맞춘다.
-import { el, button, pressButton, put, words, icon, at, TOUCH } from './dom.js';
+import { el, button, pressButton, put, words, icon, TOUCH } from './dom.js';
 import { createView } from './battleview.js';
 import { createBattle, step, canSend, growCost, canGrow } from './sim/battle.js';
 import { TICK, BREEDS, BREED_ORDER, FOES, MOST_BIRDS, STAGES, bonesFor } from './sim/data.js';
@@ -20,7 +20,7 @@ const flags = { grab: false, down: false, peck: false };
 /** @type {Record<string, Hint[]>} */
 const HINTS = {
   yard: [
-    { id: 'y-move', text: TOUCH ? '[가고 싶은 곳을 콕 누르면] 수탉이 그리로 가요. [지렁이 밭 위에] 세워 두면 저절로 땅을 헤집어 [모이를 캔답니다.]' : '[방향키로 수탉을 움직여] [지렁이 밭 위에] 세워 보세요. 서 있으면 저절로 땅을 헤집어 [모이를 캔답니다.]', when: (b) => b.t > 0.3, done: (b) => b.dug > 0 },
+    { id: 'y-move', text: TOUCH ? '[세모 단추를 꾹 누르면] 수탉이 걸어가요. [지렁이 밭 위에] 세워 두면 저절로 땅을 헤집어 [모이를 캔답니다.]' : '[방향키로 수탉을 움직여] [지렁이 밭 위에] 세워 보세요. 서 있으면 저절로 땅을 헤집어 [모이를 캔답니다.]', when: (b) => b.t > 0.3, done: (b) => b.dug > 0 },
     { id: 'y-send', text: TOUCH ? '모이가 모였으면 [병아리를 보내 보세요.] 닭들은 씩씩하게 걸어가 [족제비와 싸운답니다.]' : '모이가 모였으면 [병아리를 보내 보세요.] [숫자 1과 2를 눌러도] 돼요. 닭들은 씩씩하게 걸어가 [족제비와 싸운답니다.]', when: (b) => b.dug > 0 || b.t > 12, done: (b) => b.sent >= 2 },
     { id: 'y-goal', text: '[오른쪽 끝의 족제비 굴을] 무너뜨리면 이겨요. 수탉은 싸울 줄 모르니까 족제비가 오면 [얼른 뒤로 물러나세요.]', when: (b) => b.sent >= 2, ttl: 8 },
     { id: 'y-peck', text: '아야, 수탉이 물렸어요! 뒤로 물러나 쉬면 [기운을 되찾는답니다.]', when: () => flags.peck, ttl: 6 },
@@ -100,7 +100,10 @@ export async function openBattle(root, index, onDone) {
   pauseBtn.append(icon('pause')); pauseBtn.setAttribute('aria-label', '잠깐 멈추기');
   const lostN = el('b', '', '0');
   const lost = put(el('p', 'lost'), '빼앗긴 알 ', lostN); lost.hidden = !stage.eggs;
-  const hud = put(el('header', 'hud'), ours.box, mini, theirs.box, pauseBtn, lost);
+  const headsN = el('b', '', '0');
+  /** 싸움터에 나와 있는 닭의 수. 닭장 막대 아래에 늘 보인다 */
+  const heads = put(el('p', 'heads'), '닭 ', headsN, ' / ' + MOST_BIRDS);
+  const hud = put(el('header', 'hud'), ours.box, mini, theirs.box, pauseBtn, heads, lost);
   const hint = el('p', 'hint'); hint.setAttribute('role', 'status'); hint.hidden = true;
   const card = put(el('div', 'card'), el('h2', '', stage.name), el('p', '', owner + ' 굴을 무너뜨리면 이겨요'));
   const stageBox = put(el('div', 'stage'), world, hud, hint, card);
@@ -153,7 +156,6 @@ export async function openBattle(root, index, onDone) {
   let last = performance.now(), acc = 0, introT = 0, raf = 0, crowBuf = 0;
   /** @type {Breed|null} */ let sendQ = null;
   let growQ = false;
-  /** @type {number|null} */ let target = null;
   const keys = { left: false, right: false };
   /** @type {number[]} */ const timers = [];
 
@@ -183,16 +185,8 @@ export async function openBattle(root, index, onDone) {
     const up = (e) => { pads.delete(e.pointerId); mark(); };
     m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up); m.addEventListener('lostpointercapture', up);
   }
-  // 세상의 어느 곳을 누르면 수탉이 그리로 간다
-  /** @type {number|null} 세상을 누르고 있는 손가락 */
-  let aimId = null;
-  /** @param {PointerEvent} e */
-  const aim = (e) => { target = Math.min(b.den.x - 2.5, Math.max(b.coop.x + 2, view.worldX(at(e, world).x))); view.setTarget(target); };
-  world.addEventListener('pointerdown', (e) => { if (mode === 'intro') { introT = 99; return; } if (mode !== 'play') return; aimId = e.pointerId; try { world.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 된다 */ } aim(e); });
-  world.addEventListener('pointermove', (e) => { if (e.pointerId === aimId && mode === 'play') aim(e); });
-  /** @param {PointerEvent} e */
-  const release = (e) => { if (e.pointerId === aimId) aimId = null; };
-  world.addEventListener('pointerup', release); world.addEventListener('pointercancel', release);
+  // 판의 이름이 떠 있을 때 화면을 누르면 소개를 건너뛴다. 땅을 눌러 수탉을 옮기는 길은 뺐다. 세모 단추와 방향키로만 움직인다 [사용자 2026-12-31]
+  world.addEventListener('pointerdown', () => { if (mode === 'intro') introT = 99; });
   const onResize = () => view.resize();
   window.addEventListener('resize', onResize);
   const onHide = () => { if (document.hidden) { sound.awake(false); if (mode === 'play') pause(); } else sound.awake(true); };
@@ -200,12 +194,7 @@ export async function openBattle(root, index, onDone) {
 
   /** @returns {import('./sim/battle.js').Input} */
   function readInput() {
-    let move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) || padDir();
-    if (move !== 0) { target = null; view.setTarget(null); }
-    else if (target !== null) {
-      const d = target - b.rooster.x;
-      if (Math.abs(d) < b.mods.speed * TICK + 0.05) { target = null; view.setTarget(null); } else move = d > 0 ? 1 : -1;
-    }
+    const move = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) || padDir();
     const crow = crowBuf > 0 && b.rooster.crowCd <= 0;
     crowBuf = crow ? 0 : Math.max(0, crowBuf - TICK);
     const send = sendQ; sendQ = null;
@@ -279,7 +268,9 @@ export async function openBattle(root, index, onDone) {
     }
     let n = 0; for (const u of b.units) if (u.side === 'us' && u.state !== 'flee') n++;
     // 알에서 깨어난 닭은 한도를 넘어서도 싸운다. 한도는 닭장에서 새로 보낼 때에만 걸린다
-    sync('flock', n >= MOST_BIRDS ? `닭이 ${n}마리라 더 못 보내요` : n >= MOST_BIRDS - 3 ? `닭 ${n} / ${MOST_BIRDS}` : '', (v) => { flock.textContent = v; });
+    sync('heads', String(n), (v) => { headsN.textContent = v; });
+    sync('heads-full', n >= MOST_BIRDS ? '1' : '', (v) => heads.classList.toggle('full', !!v));
+    sync('flock', n >= MOST_BIRDS ? '닭이 가득 나와 있어서 더 못 보내요' : '', (v) => { flock.textContent = v; });
     sync('lost', String(b.lost), (v) => { lostN.textContent = v; });
     for (const x of birds) {
       const st = BREEDS[x.breed];
@@ -347,7 +338,7 @@ export async function openBattle(root, index, onDone) {
   function resume() { if (mode !== 'paused') return; sheet.hidden = true; mode = 'play'; last = performance.now(); }
 
   function finish() {
-    mode = 'over'; view.setTarget(null); hint.hidden = true;
+    mode = 'over'; hint.hidden = true;
     const won = b.over === 'win';
     sound.play(won ? 'win' : 'lose');
     let gain = 0, first = false;

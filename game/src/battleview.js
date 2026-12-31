@@ -38,8 +38,6 @@ export function createView(canvas, mini) {
   let coopHit = -9, denHit = -9, roosterHit = -9, downFrom = 0, endT = -1, prevRooster = 0, lastDirt = 0;
   /** @type {number|null} 가운데에 둘 자리. 판을 시작할 때 굴에서 닭장까지 훑어 보일 때 쓴다 */
   let focus = null;
-  /** @type {number|null} 눌러서 가라고 한 자리 */
-  let target = null;
   /** @type {Map<number, number>} */ const prev = new Map();
   /** @type {Map<number, number>} */ const squash = new Map();
   /** @type {Map<number, number>} */ const born = new Map();
@@ -383,7 +381,6 @@ export function createView(canvas, mini) {
       ctx.strokeStyle = ready ? GOLD : CREAM; ctx.globalAlpha = ready ? (near ? 0.6 + 0.3 * Math.sin(clock * 7) : 0.4) : 0.2;
       oval(X, Y, R, R * 0.14); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
-    if (target !== null && !b.over) { ctx.strokeStyle = CREAM; ctx.globalAlpha = 0.75; ctx.lineWidth = 2.5; oval(sx(target), gy + rowY(ROOSTER_ROW), 0.5 * s, 0.13 * s); ctx.stroke(); ctx.globalAlpha = 1; }
 
     // 닭장과 굴. 맞으면 흔들리고, 무너지면 땅으로 꺼진다
     const sinkC = b.over === 'lose' ? Math.min(1, endT / 1.2) : 0, sinkD = b.over === 'win' ? Math.min(1, endT / 1.2) : 0;
@@ -427,7 +424,6 @@ export function createView(canvas, mini) {
     /** @param {number|null} x */
     setFocus(x) { focus = x; },
     /** @param {number|null} x */
-    setTarget(x) { target = x; },
     /** 그림의 왼쪽 끝에서 잰 가로 자리를 세상의 자리로 바꾼다 @param {number} localX */
     worldX(localX) { return camX + (localX - W / 2) / s; },
     /** 처음 그릴 때 화면을 수탉이 있는 곳에 바로 둔다 @param {Battle} b */
