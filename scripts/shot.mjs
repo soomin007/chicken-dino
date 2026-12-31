@@ -5,6 +5,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { serve } from './serve.mjs';
+import { stale } from './glyphs.mjs';
 
 const OUT = (process.env.SHOT_OUT ?? new URL('./out/shots/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')).replace(/\\/g, '/').replace(/\/?$/, '/');
 mkdirSync(OUT, { recursive: true });
@@ -114,6 +115,7 @@ const want = process.argv.slice(2);
 const server = await serve(PORT);
 const browser = await chromium.launch();
 let bad = 0;
+if (stale()) { console.log('[문제] 글자 목록이 낡았습니다. node scripts/glyphs.mjs 를 돌려 주세요.'); bad++; }
 for (const sc of SCENES) {
   if (want.length && !want.some((w) => sc.name.startsWith(w))) continue;
   const [width, height] = SIZES[sc.size], touch = TOUCH[sc.size];
@@ -125,6 +127,9 @@ for (const sc of SCENES) {
   if (sc.save) await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('put')) { localStorage.setItem(k, v); sessionStorage.setItem('put', '1'); } }, [KEY, JSON.stringify({ wins: {}, bones: 0, owned: {}, seen: {}, mute: true, runs: 0, ...sc.save })]);
   await page.goto(`http://127.0.0.1:${PORT}/${sc.query ?? ''}`);
   await page.waitForSelector('.map', { timeout: 20000 });
+  // 화면이 뜬 순간에 그 글자의 글꼴 조각이 다 와 있어야 글자가 나중에 몇 개씩 따로 바뀌지 않는다
+  const fontsReady = await page.evaluate(() => { const t = document.getElementById('app')?.textContent ?? ''; return document.fonts.check('16px Jua', t) && document.fonts.check('16px "Bagel Fat One"', t); });
+  if (!fontsReady) errors.push('글꼴이 덜 온 채로 화면이 떴음 (인터넷이 느릴 때에도 이렇게 나옴)');
   await page.waitForTimeout(700);
   try { await sc.run(page); } catch (e) { errors.push('장면을 만들다 멈춤: ' + String(e).split('\n')[0]); }
   await page.screenshot({ path: `${OUT}${sc.name}.png` });

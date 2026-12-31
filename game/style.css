@@ -45,7 +45,8 @@ h1, h2, h3, h4, p, ul { margin: 0; font-weight: 400; }
 ul { padding: 0; list-style: none; }
 p, li, span, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
 .nw { white-space: nowrap; }
-.loading { height: 100%; display: grid; place-items: center; color: var(--paper); }
+/* 기다리는 동안의 글은 글꼴이 오기 전에 보이므로, 중간에 모양이 바뀌지 않게 기기의 글꼴로 쓴다 */
+.loading { height: 100%; display: grid; place-items: center; color: var(--paper); font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
 canvas { display: block; }
 .ico { width: 1.5rem; height: 1.5rem; display: block; }
 [hidden] { display: none !important; }

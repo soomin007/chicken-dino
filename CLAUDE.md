@@ -9,6 +9,7 @@
 - 처음 세 판만은 2026-12-31에 만들었다. 사용자가 "지금부터 fable로 작업해줘"라고 한 말을 [사용자 2026-12-31] 클로드가 만들라는 뜻으로 받아들였다.
   넷째 판부터는 사용자가 세 판을 해 본 뒤에 정한다.
 - 고친 뒤에는 `npx tsc -p game/jsconfig.json`, `node scripts/play.mjs`(규칙), `node scripts/shot.mjs`(화면)를 바뀐 곳에 맞춰 돌린다.
+  화면에 나오는 글을 고쳤으면 `node scripts/glyphs.mjs`로 글자 목록(`game/src/glyphs.js`)을 다시 만든다. 낡았으면 `shot.mjs`가 알린다.
   그림은 `node scripts/clay/game.mjs [이름]` 뒤에 `python scripts/clay/gamepack.py`로 다시 굽는다. `npm run serve`로 직접 해 볼 수 있다.
 - 그림이나 움직이는 장면은 시키지 않으면 굽지 않는다. "굽지 마 토큰 아까우니까" [사용자 2026-12-26]
 - 물을 것은 한 번에 하나만 묻는다.
