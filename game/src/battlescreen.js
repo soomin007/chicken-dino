@@ -307,10 +307,10 @@ export async function openBattle(root, index, onDone) {
       tickHints(dt);
       if (dbg.look) { let fx = b.den.x; for (const u of b.units) if (!u.gone && (u.id === dbg.look || (u.side === 'them' && (dbg.look === 'front' || u.kind === dbg.look)))) fx = Math.min(fx, u.x); view.setFocus(fx - 1); }
     }
-    if (mode === 'over' && b.over === 'lose') {
-      // 무너지는 닭장이 보이게 화면을 그쪽으로 옮긴다. 수탉이 멀리 나가 있었으면 닭장이 꺼지는 것도 못 보고 진다
-      overT += dt; const p = Math.min(1, overT / 0.7), e = p * p * (3 - 2 * p);
-      view.setFocus(overFrom + (b.coop.x + 4 - overFrom) * e);
+    if (mode === 'over') {
+      // 무너지는 쪽이 보이게 화면을 그쪽으로 옮긴다. 수탉이 멀리 있었으면 닭장이나 굴이 꺼지는 것도 못 보고 끝난다
+      overT += dt; const p = Math.min(1, overT / 0.7), e = p * p * (3 - 2 * p), to = b.over === 'lose' ? b.coop.x + 4 : b.den.x - 4;
+      view.setFocus(overFrom + (to - overFrom) * e);
     }
     view.render(b, mode === 'play' ? acc / TICK : 1, mode === 'paused' ? 0 : dt);
     syncHud();

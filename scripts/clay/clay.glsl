@@ -502,11 +502,42 @@ vec2 thing(vec3 p){
   return res;
 }
 #elif KIND == 9
-// 화면과 가게에 쓰는 작은 것. uVar 0 뼈, 1 지렁이
+// 화면과 가게에 쓰는 작은 것. uVar 0 뼈, 1 지렁이. 닭장이나 굴이 무너질 때 쓰는 것: 2~4 먼지 뭉치, 5 진흙 자리, 6~8 흙덩이, 9 부서진 널, 10 지붕 조각
 uniform float uVar;
 vec2 thing(vec3 p){
   if (uVar < 0.5){ vec3 q = p - vec3(0.0, 0.78, 0.0); q.xy = rot(0.6) * q.xy; float d = cone(q, vec4(-0.55, 0.0, 0.0, 0.13), vec4(0.55, 0.0, 0.0, 0.13));
     for (int i = 0; i < 4; i++){ vec3 o = vec3(i < 2 ? -0.6 : 0.6, (i % 2 == 0) ? 0.15 : -0.15, 0.0); d = smin(d, length(q - o) - 0.19, 0.08); } return vec2(d, 1.0); }
+  if (uVar > 1.5 && uVar < 4.5){
+    // 먼지 뭉치: 솜을 뜯어 뭉친 것처럼 둥근 덩이 여럿이 한데 붙었다
+    float v = uVar - 2.0, d = 1e3;
+    for (int i = 0; i < 7; i++){ float f = float(i); vec3 h = vec3(hash3(vec3(f, v, 1.0)), hash3(vec3(f, v, 2.0)), hash3(vec3(f, v, 3.0)));
+      float a = f * 0.9 + v * 2.1 + h.z; vec3 o = vec3(cos(a) * (0.22 + 0.34 * h.x), 1.0 + sin(a) * (0.16 + 0.30 * h.y), (h.z - 0.5) * 0.45);
+      d = smin(d, length(p - o) - (0.27 + 0.20 * h.y), 0.16); }
+    return vec2(d, 1.0);
+  }
+  if (uVar > 4.5 && uVar < 5.5){
+    // 진흙 자리: 꺼진 닭장 둘레로 밀려 올라온 젖은 흙. 가장자리가 울퉁불퉁하게 솟는다
+    float m = ell(p - vec3(0.0, -0.16, 0.0), vec3(3.0, 0.50, 1.0));
+    for (int i = 0; i < 10; i++){ float f = float(i); vec3 h = vec3(hash3(vec3(f, 4.0, 1.0)), hash3(vec3(f, 4.0, 2.0)), hash3(vec3(f, 4.0, 3.0)));
+      float a = f * 0.628 + 0.3 * h.z; vec3 o = vec3(cos(a) * (2.35 + 0.45 * h.x), 0.0, sin(a) * 0.72);
+      m = smin(m, ell(p - o, vec3(0.42 + 0.30 * h.x, 0.22 + 0.26 * h.y, 0.30 + 0.16 * h.z)), 0.2); }
+    m += (vnoise(p * 2.6) - 0.5) * 0.13;
+    return vec2(m, 1.0);
+  }
+  if (uVar > 5.5 && uVar < 8.5){
+    // 흙덩이: 튀어 오른 진흙 한 줌
+    float v = uVar - 6.0, d = 1e3;
+    for (int i = 0; i < 3; i++){ float f = float(i); vec3 h = vec3(hash3(vec3(f, v, 6.0)), hash3(vec3(f, v, 7.0)), hash3(vec3(f, v, 8.0)));
+      vec3 o = vec3((h.x - 0.5) * 0.34, 0.34 + (h.y - 0.5) * 0.2, (h.z - 0.5) * 0.2); d = smin(d, ell(p - o, vec3(0.16 + 0.12 * h.y, 0.13 + 0.08 * h.z, 0.15 + 0.06 * h.x)), 0.08); }
+    return vec2(d, 1.0);
+  }
+  if (uVar > 8.5){
+    // 부서진 널과 지붕 조각: 한쪽 끝이 비스듬히 부러졌다
+    vec3 q = p - vec3(0.0, 0.55, 0.0); q.xy = rot(uVar > 9.5 ? -0.25 : 0.35) * q.xy;
+    float d = box(q, uVar > 9.5 ? vec3(0.62, 0.06, 0.26) : vec3(0.70, 0.13, 0.06), 0.03);
+    vec3 c = q - vec3(0.74, 0.0, 0.0); c.xy = rot(0.9) * c.xy; d = max(d, -box(c, vec3(0.18, 0.5, 0.5), 0.02));
+    return vec2(d, 1.0);
+  }
   float d = 1e3; vec3 a = vec3(-0.7, 0.22, 0.0);
   for (int i = 1; i <= 6; i++){ float s = float(i) / 6.0; vec3 b = vec3(-0.7 + 1.4 * s, 0.22 + 0.22 * sin(s * 6.283) + 0.3 * s * s, 0.12 * sin(s * 9.0)); d = smin(d, cone(p, vec4(a, 0.15), vec4(b, 0.15 - 0.03 * s)), 0.05); a = b; }
   return vec2(d, 13.0);
@@ -767,6 +798,9 @@ vec3 albedo(vec3 p, float id, out float gloss){
   else if (id == 7.0) c = uCream; else if (id == 13.0) c = uMask; else if (id == 15.0) c = uBagC;
 #elif KIND >= 4
   c = uP[0]; gloss = 0.30;
+#if KIND == 9
+  if (uVar > 4.5 && uVar < 8.5) gloss = 0.4;   // 젖은 진흙은 번들거린다
+#endif
 #if KIND == 7
   if (id == 1.0){ c = mix(uP[0], uP[5], smoothstep(0.9, 1.15, b.z)); c *= 0.92 + 0.10 * sin(b.y * 2.6 + vnoise(b * 0.8) * 5.0); }
 #endif

@@ -3,7 +3,7 @@
 //   node scripts/clay/game.mjs units      닭과 천적만 (props 조각, bg 배경)
 //   node scripts/clay/game.mjs rooster    이름이 rooster 로 시작하는 것만
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { open, rig, weasel, beast, snake, egg, coop, den, denIn, field, burrow, patch, icon, OUT } from './bake.mjs';
+import { open, rig, weasel, beast, snake, egg, coop, den, denIn, field, burrow, patch, icon, debris, OUT } from './bake.mjs';
 
 const D = OUT + 'game/'; mkdirSync(D, { recursive: true });
 const PX = 64, U = 1 / PX, FLOOR = 0.5, YAW = 0.42;
@@ -107,6 +107,11 @@ for (const [k, worms, thick] of [['thin', 2, 0.06], ['mid', 3, 0.075], ['fat', 5
   groups.push({ group: 'props', name: `patch.${k}`, frames: { full: [{ it: patch({ worms, thick }) }, { it: patch({ worms, thick, wig: 0.7 }) }], low: [{ it: patch({ worms: Math.ceil(worms / 3), thick }) }], none: [{ it: patch({ worms: 0, thick }) }] } });
 }
 one('bone', icon(0)); one('worm', icon(1));
+// 닭장이나 굴이 무너질 때: 먼지 뭉치 셋, 진흙 자리, 흙덩이 셋, 부서진 널과 지붕 조각. 공중에 뜨는 것은 바닥 그림자 없이 굽는다   node scripts/clay/game.mjs fx
+groups.push({ group: 'props', name: 'fx.puff', shadow: 0, frames: { it: [2, 3, 4].map((v) => ({ it: debris(v, 'd6c19c'), yaw: 0 })) } });
+groups.push({ group: 'props', name: 'fx.mud', frames: { it: [{ it: debris(5, '4a3323'), yaw: 0 }] } });
+groups.push({ group: 'props', name: 'fx.clod', shadow: 0, frames: { it: [6, 7, 8].map((v) => ({ it: debris(v, '503727'), yaw: 0 })) } });
+groups.push({ group: 'props', name: 'fx.shard', shadow: 0, frames: { it: [{ it: debris(9, 'a8402c'), yaw: 0 }, { it: debris(10, '8a7f6b'), yaw: 0 }, { it: debris(9, 'efe3c6'), yaw: 0 }] } });
 
 const metaFile = D + 'meta.json';
 const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, 'utf8')) : { px: PX, strips: {}, bg: {} };
@@ -124,7 +129,7 @@ for (const g of groups) {
   const w = Math.round((R - L + (g.pad ?? 0.9)) / U), h = Math.round((T * 1.04 + 0.45 + FLOOR) / U), lookX = (L + R) / 2 + 0.12;
   for (const [anim, cells] of Object.entries(g.frames)) {
     const name = `${g.name}.${anim}`;
-    await k.bake({ out: D + name + '.png', height: h, spp: 72, unit: U, yaw: YAW, sprite: true, shadow: 1, floor: FLOOR, cells: cells.map(({ spin, ...c }, f) => ({ ...c, w, lookX, boil: (f % 4) * 0.11 })) });
+    await k.bake({ out: D + name + '.png', height: h, spp: 72, unit: U, yaw: YAW, sprite: true, shadow: g.shadow ?? 1, floor: FLOOR, cells: cells.map(({ spin, ...c }, f) => ({ ...c, w, lookX, boil: (f % 4) * 0.11 })) });
     meta.strips[name] = { n: cells.length, w, h, ax: Math.round(w / 2 - lookX / U), ay: Math.round(FLOOR / U) };
     n += cells.length;
   }

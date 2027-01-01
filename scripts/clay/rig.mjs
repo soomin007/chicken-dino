@@ -197,6 +197,11 @@ export function burrow(variant, len, tone = 'soil', seed = 0) { return { kind: 7
 export function patch({ worms = 3, thick = 0.07, wig = 0 } = {}) { return { kind: 8, size: 1, left: -1.8, right: 1.8, top: 1.4, u: { uP: pal('4f3423', '6a4630', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'e8998c', 'efe3c6'), uWorm: [worms, thick, wig] } }; }
 /** 뼈(0)와 지렁이(1) */
 export function icon(v) { return { kind: 9, size: 1, left: -1.0, right: 1.0, top: 1.6, u: { uP: pal('efe6cf', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'e8998c', 'efe3c6'), uVar: v } }; }
+/** 닭장이나 굴이 무너질 때 날리고 남는 것. v: 2~4 먼지 뭉치, 5 진흙 자리, 6~8 흙덩이, 9 부서진 널, 10 지붕 조각 */
+export function debris(v, color) {
+  const wide = v === 5;
+  return { kind: 9, size: 1, left: wide ? -3.5 : -1.1, right: wide ? 3.5 : 1.1, top: wide ? 0.8 : v < 5 ? 2.0 : 1.1, u: { uP: pal(color, 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'efe3c6', 'e8998c', 'efe3c6'), uVar: v } };
+}
 /** 화면에 놓는 부품. v: 0 둥근 단추, 1 넓은 단추, 2 세모 단추, 3 널판 팻말, 4 막대 틀, 5 막대 속, 6 횃대, 7 모이통, 8 꼬리표
  * w, h 는 반 너비와 반 높이, press 는 눌린 정도, opt 는 팻말의 끈이나 모이통에 담긴 양, colors 는 앞면과 끈(못)과 줄의 색 */
 export function ui(v, { w = 1.5, h = 1.5, press = 0, opt = 0, colors = ['f6c634', 'd98f1e', 'e6d6ac'] } = {}) {

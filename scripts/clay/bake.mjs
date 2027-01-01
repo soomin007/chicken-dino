@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { rig, weasel, beast, snake, egg, coop, den, field, burrow, patch, icon, denIn, hex } from './rig.mjs';
+import { rig, weasel, beast, snake, egg, coop, den, field, burrow, patch, icon, debris, denIn, hex } from './rig.mjs';
 const here = new URL('.', import.meta.url);
 export const OUT = (process.env.CLAY_OUT ?? fileURLToPath(new URL('out/', here))).replace(/[\\/]*$/, '/');
 mkdirSync(OUT + 'walk', { recursive: true });
@@ -67,4 +67,4 @@ export async function open() {
   };
   return { bake, page: p, close: () => b.close() };
 }
-export { rig, weasel, beast, snake, egg, coop, den, field, burrow, patch, icon, denIn };
+export { rig, weasel, beast, snake, egg, coop, den, field, burrow, patch, icon, debris, denIn };

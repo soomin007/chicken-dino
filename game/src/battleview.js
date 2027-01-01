@@ -11,7 +11,8 @@ import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R, REEL, WEASEL, SNAKE } from './si
  * @typedef {import('./sim/battle.js').Happening} Happening
  * @typedef {import('./sim/data.js').Breed} Breed
  * @typedef {import('./sim/data.js').FoeKind} FoeKind
- * @typedef {{ type: string, x: number, y: number, t: number, life: number, r?: number, text?: string, kind?: string, color?: string, vx?: number, vy?: number, size?: number, soft?: boolean }} Fx
+ * @typedef {{ type: string, x: number, y: number, t: number, life: number, r?: number, text?: string, kind?: string, color?: string, vx?: number, vy?: number, size?: number, soft?: boolean, shape?: number, back?: boolean }} Fx
+ * @typedef {{ kind: 'clod'|'shard', i: number, x: number, y: number, z: number, vx: number, vy: number, rot: number, spin: number, size: number, t: number }} Rubble 무너질 때 튀어 올랐다가 땅에 남는 흙덩이와 널 조각
  */
 
 /** 한 걸음 주기에 가는 거리. 발이 미끄러지지 않게 걷는 그림을 간 거리에 맞춘다 */
@@ -43,6 +44,8 @@ export function createView(canvas, mini) {
   /** @type {Map<number, number>} */ const born = new Map();
   /** @type {Map<number, number>} 천적이 "끄떡없지!" 하고 마지막으로 말한 때 */ const said = new Map();
   /** @type {Fx[]} */ let fx = [];
+  /** @type {Rubble[]} */ let rubble = [];
+  let lastDust = 0, thump = false;
   let seed = 7;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
@@ -83,6 +86,25 @@ export function createView(canvas, mini) {
   function puff(x, y, n, color, size = 0.22) {
     for (let i = 0; i < n; i++) fx.push({ type: 'blob', x: x + (rnd() - 0.5) * 0.8, y: y + rnd() * 0.4, vx: (rnd() - 0.5) * 3, vy: 1 + rnd() * 2.5, size: size * (0.6 + rnd() * 0.8), color, t: 0, life: 0.35 + rnd() * 0.25 });
   }
+  /**
+   * 점토로 빚은 먼지 뭉치를 위쪽 반원으로 퍼뜨린다. 부풀었다가 작아지며 사라진다.
+   * @param {number} x @param {number} y @param {number} n @param {number} size @param {number} push 퍼지는 세기 @param {boolean} [back] 닭장과 굴보다 뒤에 그리는가
+   */
+  function cloud(x, y, n, size, push, back = false) {
+    for (let i = 0; i < n; i++) {
+      const a = ((i + rnd()) / n) * Math.PI;
+      fx.push({ type: 'cloud', x: x + (rnd() - 0.5) * 0.8, y: y + rnd() * 0.3, vx: Math.cos(a) * push * (0.6 + rnd() * 0.7), vy: Math.sin(a) * push * 0.4 * (0.5 + rnd()), size: size * (0.7 + rnd() * 0.6), shape: Math.floor(rnd() * 3), t: -rnd() * 0.1, life: 0.9 + rnd() * 0.7, back });
+    }
+  }
+  /** 흙덩이를 튀긴다. 튀어 오른 것은 땅에 떨어져 그대로 남는다 @param {number} x @param {number} n @param {boolean} planks 부서진 널 조각도 섞는가 */
+  function fling(x, n, planks) {
+    for (let i = 0; i < n; i++) {
+      const shard = planks && i % 3 === 2;
+      rubble.push({ kind: shard ? 'shard' : 'clod', i: Math.floor(rnd() * 3), x: x + (rnd() - 0.5) * 3, y: 0.3 + rnd() * 1.2, z: rnd(), vx: (rnd() - 0.5) * 11, vy: 5 + rnd() * 6, rot: rnd() * 6.28, spin: (rnd() - 0.5) * 16, size: shard ? 0.8 + rnd() * 0.35 : 0.6 + rnd() * 0.6, t: -rnd() * 0.12 });
+    }
+  }
+  /** 닭장이나 굴이 무너지기 시작할 때: 먼지가 크게 일고 흙덩이가 튄다 @param {number} x @param {boolean} planks */
+  function collapse(x, planks) { thump = false; rubble = []; cloud(x, 0.5, 9, 1.5, 5.5); cloud(x, 1.3, 4, 1.7, 3, true); fling(x, planks ? 12 : 8, planks); }
   /** @param {number} x @param {number} y @param {string} text @param {string} [kind] */
   function num(x, y, text, kind) {
     // 같은 자리에 잇달아 뜨면 위로 한 줄씩 비켜 올려서 글이 겹치지 않게 한다
@@ -141,8 +163,8 @@ export function createView(canvas, mini) {
       case 'peck': roosterHit = clock; fx.push({ type: 'star', x: ev.x, y: 1.8, t: 0, life: 0.2, size: 1.5 }); break;
       case 'down': downFrom = ev.x; puff(ev.x, 1, 8, RED); break;
       case 'back': puff(ev.x, 1, 6, '#efe3c6'); break;
-      case 'win': endT = 0; shake = 0.5; for (let i = 0; i < 5; i++) fx.push({ type: 'bone', x: b.den.x - 1, y: 1, vx: -2 - rnd() * 5, vy: 7 + rnd() * 4, t: -i * 0.09, life: 1.5 }); puff(b.den.x - 1, 1, 14, '#6b4a32', 0.34); break;
-      case 'lose': endT = 0; shake = 0.4; puff(b.coop.x, 1.5, 14, '#c8b08a', 0.3); break;
+      case 'win': endT = 0; shake = 0.5; for (let i = 0; i < 5; i++) fx.push({ type: 'bone', x: b.den.x - 1, y: 1, vx: -2 - rnd() * 5, vy: 7 + rnd() * 4, t: -i * 0.09, life: 1.5 }); collapse(b.den.x + 0.3, false); break;
+      case 'lose': endT = 0; shake = 0.4; collapse(b.coop.x + 0.5, true); break;
     }
   }
 
@@ -295,6 +317,16 @@ export function createView(canvas, mini) {
       case 'blob':
         f.x += (f.vx ?? 0) * dt; f.vy = (f.vy ?? 0) - 7 * dt; f.y = Math.max(0, f.y + f.vy * dt);
         ctx.fillStyle = f.color ?? CREAM; ctx.globalAlpha = 1 - p; oval(X, Y, (f.size ?? 0.2) * (1 - p * 0.5) * s, (f.size ?? 0.2) * (1 - p * 0.5) * s); ctx.fill(); ctx.globalAlpha = 1; break;
+      case 'cloud': {
+        // 밀려 나가다 느려지고, 부풀었다가 작아지며 사라진다. 모양은 스톱모션처럼 띄엄띄엄 바뀐다.
+        // 점토 솜뭉치라서 비쳐 보이게 하지 않고 줄어들게 한다. 아주 작아진 끝에만 옅어진다
+        const drag = Math.exp(-dt * 2.6);
+        f.x += (f.vx ?? 0) * dt; f.y = Math.max(0.1, f.y + (f.vy ?? 0) * dt); f.vx = (f.vx ?? 0) * drag; f.vy = (f.vy ?? 0) * drag + 0.5 * dt;
+        const grow = 1 - Math.pow(1 - Math.min(1, p / 0.18), 3), fade = p > 0.55 ? 1 - (p - 0.55) / 0.45 : 1, sc = (f.size ?? 1) * (0.3 + 0.7 * grow) * (0.3 + 0.7 * fade);
+        // 그림의 발 디딘 자리에서 뭉치의 한가운데까지가 1단위다
+        draw(ctx, 'fx.puff.it', Math.floor(clock * 7) + (f.shape ?? 0), X, Y + s * sc, k * sc, { alpha: Math.min(1, fade * 3.5) });
+        break;
+      }
       case 'star': {
         const r = (0.18 + 0.42 * p) * s * (f.size ?? 1);
         ctx.fillStyle = '#fff6c9'; ctx.globalAlpha = 1 - p * p; ctx.beginPath();
@@ -412,6 +444,14 @@ export function createView(canvas, mini) {
 
     // 닭장과 굴. 맞으면 흔들리고, 무너지면 땅으로 꺼진다
     const sinkC = b.over === 'lose' ? Math.min(1, endT / 1.2) : 0, sinkD = b.over === 'win' ? Math.min(1, endT / 1.2) : 0;
+    if (b.over) {
+      // 꺼지는 동안에는 바닥을 따라 먼지가 밀려 나오고, 다 꺼지는 순간 한 번 더 인다. 무너진 닭장에서는 그 뒤로도 가끔 한 뭉치씩 피어오른다
+      const cx = b.over === 'lose' ? b.coop.x + 0.5 : b.den.x + 0.3, sink = Math.max(sinkC, sinkD);
+      if (sink < 1 && clock - lastDust > 0.08) { lastDust = clock; cloud(cx + (rnd() < 0.5 ? -1 : 1) * (1.2 + rnd() * 1.8), 0.2, 1, 0.85, 2.6); }
+      if (sink >= 1 && !thump) { thump = true; shake = Math.max(shake, 0.22); cloud(cx, 0.3, 7, 1.15, 4.6); fling(cx, 5, false); }
+      if (sink >= 1 && b.over === 'lose' && clock - lastDust > 0.85) { lastDust = clock; fx.push({ type: 'cloud', x: cx + (rnd() - 0.5) * 3.4, y: 0.7 + rnd() * 0.9, vx: (rnd() - 0.5) * 0.6, vy: 1.1, size: 0.5 + rnd() * 0.3, shape: Math.floor(rnd() * 3), t: 0, life: 1.7 }); }
+    }
+    for (const f of fx) if (f.back) drawFx(f, dt);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, gy + 0.55 * s); ctx.clip();
     const cs = clock - coopHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - coopHit) / 0.2) : 0;
     // 닭장은 다 꺼지지 않고 반쯤 묻힌 채 기울어 남는다. 무엇이 무너졌는지 보여야 한다
@@ -419,8 +459,22 @@ export function createView(canvas, mini) {
     const ds = clock - denHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - denHit) / 0.2) : 0;
     draw(ctx, b.stage.scene === 'yard' ? 'den.it' : 'denIn.it', 0, sx(b.den.x) + ds + Math.sin(clock * 60) * sinkD * 4, gy + 0.1 * s + sinkD * 5 * s, k);
     ctx.restore();
-    if (sinkD > 0 && sinkD < 1 && rnd() < 0.5) puff(b.den.x + (rnd() - 0.5) * 4, 0.2, 1, '#6b4a32', 0.3);
-    if (sinkC > 0 && sinkC < 1 && rnd() < 0.5) puff(b.coop.x + (rnd() - 0.5) * 4, 0.2, 1, '#c8b08a', 0.3);
+    // 꺼진 자리에는 젖은 흙이 밀려 올라와 남는다. 닭장의 잘린 밑동을 가리고, 무엇이 땅을 뒤집어 놓았는지 보여 준다
+    if (b.over) {
+      const e = 1 - (1 - Math.max(sinkC, sinkD)) ** 2;
+      draw(ctx, 'fx.mud.it', 0, sx(b.over === 'lose' ? b.coop.x + 0.5 : b.den.x + 0.3), gy + 0.5 * s, k, { sx: 0.5 + 0.5 * e, sy: 1.5 * e });
+    }
+    for (const q of rubble) {
+      q.t += dt; if (q.t < 0) continue;
+      if (q.y > 0 || q.vy > 0) {
+        q.x += q.vx * dt; q.vy -= 22 * dt; q.y += q.vy * dt; q.rot += q.spin * dt;
+        // 땅에 닿으면 그 자리에 박힌다. 널 조각은 눕는다
+        if (q.y <= 0) { q.y = 0; q.vy = 0; q.vx = 0; if (q.kind === 'shard') q.rot = Math.round(q.rot / Math.PI) * Math.PI + (rnd() - 0.5) * 0.5; }
+      }
+      // mid 는 그림의 발 디딘 자리에서 조각의 한가운데까지, half 는 조각 두께의 반(단위)
+      const mid = q.kind === 'clod' ? 0.34 : 0.55, half = q.kind === 'clod' ? 0.14 : 0.09;
+      draw(ctx, `fx.${q.kind}.it`, q.i, sx(q.x), gy + (0.16 + q.z * 0.42) * s - (q.y + half * q.size) * s + mid * s * q.size, k * q.size, { rot: q.rot + 0.0001, lift: mid * px() });
+    }
 
     // 알과 닭과 천적. 뒤쪽 줄부터 그린다
     /** @type {{ y: number, fn: () => void }[]} */
@@ -450,7 +504,7 @@ export function createView(canvas, mini) {
       }
     }
 
-    for (const f of fx) drawFx(f, dt);
+    for (const f of fx) if (!f.back) drawFx(f, dt);
     fx = fx.filter((f) => f.t < f.life);
     if (!b.over) edges(b);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
