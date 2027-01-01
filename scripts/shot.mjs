@@ -129,7 +129,7 @@ const SCENES = [
   // 건너뛰면 바로 지도로 간다. 지도에서 다시 볼 수 있다
   { name: 'story-skip-tiny', size: 'tiny', run: async (p) => {
     await p.locator('.skip').tap(); await p.waitForSelector('.map'); await p.waitForTimeout(500);
-    await p.locator('.map-head .small').first().tap(); await p.waitForSelector('.opening'); await p.waitForTimeout(1500);
+    await p.getByRole('button', { name: '이야기 다시 보기' }).tap(); await p.waitForSelector('.opening'); await p.waitForTimeout(1500);
     if (await p.locator('.logo:not([hidden])').count()) throw new Error('다시 볼 때 표지가 뜸');
   } },
   { name: 'map-wide', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async () => {} },
@@ -149,6 +149,10 @@ const SCENES = [
   { name: 'map-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { for (let i = 0; i < 8; i++) { await p.locator('.turn.next').tap(); await p.waitForTimeout(250); } await p.waitForTimeout(700); if ((await p.locator('.brief h2').textContent()) !== '더 깊은 굴') throw new Error('단추로 맨 끝 굴까지 넘어가지 않음'); } },
   { name: 'map-desk', size: 'desk', save: { wins: { yard: true, mouth: true }, bones: 5, owned: { chickTail: true }, seen: { intro: true } }, run: async () => {} },
   { name: 'map-tall', size: 'tall', save: { wins: { yard: true, mouth: true, worms: true }, bones: 9, owned: { chickTail: true, hen: true }, seen: { intro: true } }, run: async () => {} },
+  { name: 'credits-wide', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async (p) => { await p.click('.credit-btn'); await p.waitForTimeout(500); } },
+  { name: 'credits-tiny', size: 'tiny', save: { seen: { intro: true } }, run: async (p) => { await p.click('.credit-btn'); await p.waitForTimeout(500); } },
+  { name: 'credits-desk', size: 'desk', save: { wins: { yard: true, mouth: true }, bones: 5, seen: { intro: true } }, run: async (p) => { await p.click('.credit-btn'); await p.waitForTimeout(500); } },
+  { name: 'map-sure-tiny', size: 'tiny', save: { wins: { yard: true }, bones: 2, seen: { intro: true } }, run: async (p) => { await p.getByRole('button', { name: '처음부터 다시 하기' }).click(); await p.waitForTimeout(300); } },
   { name: 'shop-wide', size: 'wide', save: { wins: { yard: true, mouth: true }, bones: 4, owned: { chickTail: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); } },
   { name: 'shop-tiny', size: 'tiny', save: { wins: { yard: true }, bones: 2, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); await p.locator('.tile').nth(1).tap(); await p.waitForTimeout(600); } },
   { name: 'shop-desk', size: 'desk', save: { wins: { yard: true, mouth: true, worms: true }, bones: 6, owned: { chickTail: true, run: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); await p.click('.tile.can'); await p.click('.buy'); await p.waitForTimeout(300); } },

@@ -89,7 +89,7 @@ button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18re
 body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hidden; background-image: url(assets/ui/go-comb-1.webp), url(assets/ui/go-milk-1.webp), url(assets/ui/go-yolk-1.webp); }
 
 /* 테이프 쪽지 */
-.purse, .chip, .room-sign, .gains li { background: var(--paper); color: var(--ink); border: 0.11rem solid var(--ink); border-radius: var(--tape); }
+.purse, .chip, .room-sign, .gains li, .credit-list li { background: var(--paper); color: var(--ink); border: 0.11rem solid var(--ink); border-radius: var(--tape); }
 
 /* 지도: 땅을 옆에서 자른 그림 한 장이 화면을 다 채우고, 이름과 단추들은 그 위에 떠 있다. 그림은 mapscreen.js 가 그린다 */
 .map { position: relative; height: 100%; overflow: hidden; background: var(--soil); }
@@ -98,11 +98,12 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .map-head { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; gap: 0.6rem;
   padding: calc(0.5rem + var(--safe-t)) calc(1rem + var(--safe-r)) 0 calc(1rem + var(--safe-l)); pointer-events: none; }
 .map-head button { pointer-events: auto; }
-.title { flex: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.7rem; }
+/* 자리가 모자라면 안내 글은 제목 옆에서 두 줄로 접힌다. 한 묶음도 놓을 수 없을 만큼 좁을 때에만 제목 밑으로 내려간다 */
+.title { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0.15rem 0.7rem; }
 /* 제목은 점토로 구운 그림이다(scripts/clay/logo.mjs). 글자는 화면을 읽어 주는 도구를 위해 남겨 두고 보이지 않게 한다 */
 .title h1 { flex: none; width: 9.6rem; aspect-ratio: 1147 / 356; margin: -0.15rem 0 0 -0.3rem; font-size: 0; background: url(assets/ui/logo.webp) center / contain no-repeat;
   filter: drop-shadow(0 0.2rem 0.15rem rgba(12, 6, 2, 0.4)); transform: rotate(-1.5deg); }
-.sub { font-size: 0.86rem; color: var(--paper); text-shadow: var(--outline); }
+.sub { flex: 1 1 7.5rem; min-width: 0; font-size: 0.86rem; line-height: 1.3; color: var(--paper); text-shadow: var(--outline); }
 /* 옆의 굴로 넘기는 단추. 굴이 놓이는 높이의 한가운데에 둔다 */
 .turn { position: absolute; top: calc(3.3rem + (100% - 8.9rem) / 2 - 1.4rem); }
 .turn.prev { left: calc(0.8rem + var(--safe-l)); }
@@ -139,6 +140,15 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .bones { display: flex; flex: none; }
 /* 뼈는 밝은 널판과 빛깔이 비슷해서 먹빛 테를 둘러야 보인다 */
 .bones .thumb { margin-left: -0.5rem; filter: drop-shadow(0.07rem 0 0 var(--ink)) drop-shadow(-0.07rem 0 0 var(--ink)) drop-shadow(0 0.07rem 0 var(--ink)) drop-shadow(0 -0.07rem 0 var(--ink)); }
+
+/* 크레딧: 널판에 쪽지를 한 줄씩 붙인다. 왼쪽에 무엇인지, 오른쪽에 어디에서 얻었는지 적는다 */
+.credits { gap: 0.35rem; padding: 0.3rem 0.9rem 0.7rem; border-width: 0.3rem 0.8rem; }
+.credits-top { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
+.credit-list { display: grid; gap: 0.4rem; padding-bottom: 0.2rem; }
+.credit-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.4rem 0.8rem 0.35rem; line-height: 1.3; }
+.credit-list li:nth-child(even) { transform: rotate(-0.4deg); }
+.credit-list .what { flex: none; color: var(--ink-soft); }
+.credit-list .who { text-align: right; }
 
 /* 닭장: 왼쪽 선반에서 하나를 집으면 오른쪽 쪽지에 자세히 보인다 */
 .shop { width: min(100%, 47rem); gap: 0.5rem; padding: 0.3rem 0.9rem 0.4rem; border-width: 0.3rem 0.8rem; transform: none; }

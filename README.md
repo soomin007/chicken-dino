@@ -19,4 +19,6 @@ https://soomin007.github.io/chicken-dino/ 에서 바로 해 볼 수 있습니다
 - 효과음은 인터넷 아카이브의 [USC Optical Sound Effects Library](https://archive.org/details/usc-sound-effect-archive)(CC0)에서 잘라 썼습니다. 소리마다의 출처는 [docs/효과음-출처.md](docs/효과음-출처.md)에 있습니다.
 - 글꼴은 Google Fonts의 Bagel Fat One과 Jua입니다.
 
+게임에서는 지도 화면 위쪽의 크레딧 단추를 누르면 같은 출처를 볼 수 있습니다.
+
 이 게임은 광고나 결제 없이 무료로 공개하는 취미 작업입니다.
