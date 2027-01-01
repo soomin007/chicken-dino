@@ -3,11 +3,11 @@
 // 닭장에서는 뼈로 업그레이드를 고른다.
 import { el, button, put, words, icon, at, josa } from './dom.js';
 import { STAGES, UPGRADES, FOES, modsOf, foesOf } from './sim/data.js';
-import { save, store, wipe, winCount } from './save.js';
-import { draw, drawBg, thumb, px, ready, frame, filesFor, prefetch, UI_BATTLE } from './assets.js';
-import { roosterMask, battleLooks, ownerOf, coopLook, ROOSTER_BIT, COOP_BIT } from './looks.js';
+import { save, store, winCount } from './save.js';
+import { draw, drawBg, thumb, px, ready, frame } from './assets.js';
+import { roosterMask, ownerOf, coopLook, ROOSTER_BIT, COOP_BIT } from './looks.js';
 import * as sound from './sound.js';
-import { warm } from './warm.js';
+import { warm, warmStage } from './warm.js';
 
 /**
  * @typedef {import('./sim/data.js').Upgrade} Upgrade
@@ -31,10 +31,6 @@ const FOE_TAG = { weasel: FOES.weasel.name, badger: FOES.badger.name, snake: FOE
 /** 굴 속을 어슬렁거리는 닭과 천적이 한 걸음 주기에 가는 거리 @type {Record<Breed|FoeKind, number>} */
 const STRIDE = { chick: 1.5, fighter: 2.2, hen: 1.8, giant: 2.4, polish: 2.0, weasel: 3, badger: 2.2, snake: 2.4, fox: 3.8, boss: 3.2 };
 const GROUPS = /** @type {const} */ ([['rooster', '수탉'], ['flock', '닭'], ['coop', '닭장']]);
-/** 크레딧에 적는 것. 무엇을, 어디에서 얻었는지.
- *  목소리 줄의 elevenlabs.io 는 ElevenLabs 가 무료 요금제로 만든 소리를 공개할 때 적으라고 한 출처 표시라서 지우지 않는다.
- *  출처는 페이지의 제목이 아니라 여기에 적는다 [사용자 2027-01-01: 크레딧 같은 데에 적으라고] */
-const CREDITS = /** @type {const} */ ([['목소리', 'ElevenLabs (elevenlabs.io)'], ['배경음악', 'Suno'], ['효과음', 'USC Optical Sound Effects Library (CC0)'], ['글꼴', 'Bagel Fat One, Jua']]);
 /** 닭장에서 업그레이드를 나타낼 그림 @type {Record<string, string>} */
 const UP_ART = { chickTail: 'chick.1.idle', fighterTail: 'fighter.1.idle', hen: 'hen.0.idle', henTail: 'hen.1.idle', giant: 'giant.0.idle', giantTail: 'giant.1.idle', polish: 'polish.0.idle', polishTail: 'polish.1.idle',
   bin: 'worm.it', trickle: 'patch.mid.full' };
@@ -42,6 +38,8 @@ const UP_ART = { chickTail: 'chick.1.idle', fighterTail: 'fighter.1.idle', hen: 
 const UP_MANY = { roost: ['chick.0.idle', 'chick.0.idle', 'chick.0.idle'] };
 /** 닭장을 다시 열 때 보고 있던 것을 그대로 보이려고 기억해 둔다 */
 let lastUp = '';
+/** 처음부터 다시 할 때 닭장에서 보고 있던 것도 잊는다 */
+export function forgetShop() { lastUp = ''; }
 
 // 땅속의 생김새. 길이는 싸움터와 같은 단위다
 const ROOM_W = 21, ROOM_UP = 7.6, ROOM_DOWN = 1.2;   // 굴 하나의 너비, 바닥줄에서 천장까지, 바닥줄 아래로 보이는 땅
@@ -64,7 +62,7 @@ for (let i = 3; i < STAGES.length; i++) {
 
 /**
  * @param {HTMLElement} root
- * @param {{ onFight: (index: number) => void, onStory: (again: boolean) => void, shop: boolean }} o shop 이 참이면 닭장을 열어 둔 채로 시작한다. onStory 는 처음 이야기를 틀어 달라는 것이다(again 이면 표지 없이)
+ * @param {{ onFight: (index: number) => void, onSettings: () => void, shop: boolean }} o shop 이 참이면 닭장을 열어 둔 채로 시작한다
  */
 export function openMap(root, o) {
   let closed = false, raf = 0;
@@ -74,20 +72,9 @@ export function openMap(root, o) {
   /** 맨 끝에 있는, 아직 만들지 않은 굴의 번호 */
   const last = rooms.length;
 
-  // 머리: 이름, 그리고 구석의 작은 단추들
-  const muteBtn = button('icon-btn', '', () => { save.mute = !save.mute; store(); sound.start(); sound.setMuted(save.mute); paintMute(); });
-  const paintMute = () => { muteBtn.replaceChildren(icon(save.mute ? 'mute' : 'sound')); muteBtn.setAttribute('aria-label', save.mute ? '소리 켜기' : '소리 끄기'); };
-  paintMute();
-  let sure = false;
-  const resetBtn = button('ghost small', '처음부터 다시 하기', () => {
-    if (!sure) { sure = true; resetBtn.textContent = '지우려면 한 번 더 눌러요'; return; }
-    // 다 지우고 처음 이야기부터 다시 시작한다
-    wipe(); lastUp = ''; close(); o.onStory(false);
-  });
-  const storyBtn = button('ghost small', '이야기 다시 보기', () => { sound.start(); sound.play('tap'); o.onStory(true); });
-  // 크레딧 단추는 맨 왼쪽에 둔다. 전부터 있던 단추들의 자리가 바뀌지 않는다
-  const creditBtn = button('ghost small credit-btn', '크레딧', () => { sound.start(); sound.play('tap'); openCredits(); });
-  const head = put(el('header', 'map-head'), put(el('div', 'title'), el('h1', '', '꼬꼬질라'), words('p', 'sub', '첫 층의 [굴 여덟 곳을] [해 볼 수 있어요.]')), creditBtn, storyBtn, resetBtn, muteBtn);
+  // 머리: 이름, 그리고 구석의 설정 단추 하나. 소리, 이야기 다시 보기, 처음부터 다시 하기, 크레딧은 모두 설정 창에 모아 두었다 [사용자 2027-01-01]
+  const setBtn = button('icon-btn', '', () => { sound.start(); sound.play('tap'); o.onSettings(); }); setBtn.append(icon('gear')); setBtn.setAttribute('aria-label', '설정');
+  const head = put(el('header', 'map-head'), put(el('div', 'title'), el('h1', '', '꼬꼬질라'), words('p', 'sub', '첫 층의 [굴 여덟 곳을] [해 볼 수 있어요.]')), setBtn);
 
   // 땅속 그림과, 옆의 굴로 넘기는 단추
   const view = /** @type {HTMLCanvasElement} */ (el('canvas', 'map-view')); view.setAttribute('aria-hidden', 'true');
@@ -133,7 +120,7 @@ export function openMap(root, o) {
   root.replaceChildren(screen);
 
   // 고른 굴의 싸움에 나올 그림부터 받고, 이어서 나머지 그림을 조용히 받아 둔다. 가게에서 사고 나면 지도가 다시 열리므로 새로 쓰이게 된 그림도 여기서 받는다
-  const ahead = () => { const r = rooms[picked]; if (r && r.open) prefetch([...filesFor(battleLooks(r.stage, save.owned), [r.stage.scene]), ...UI_BATTLE], true); };
+  const ahead = () => { const r = rooms[picked]; if (r && r.open) warmStage(r.stage); };
   ahead(); live = true; warm();
 
   // 땅속 그림. 굴과 통로를 한 번에 그려서 테두리가 끊기지 않게 한다
@@ -373,15 +360,6 @@ export function openMap(root, o) {
     paint(t, f / 12);
   };
   raf = requestAnimationFrame(loop);
-
-  // 크레딧: 소리와 글꼴을 어디에서 얻었는지 적은 널판
-  function openCredits() {
-    const closeBtn = button('icon-btn', '', () => { sheet.hidden = true; }); closeBtn.append(icon('close')); closeBtn.setAttribute('aria-label', '크레딧 닫기');
-    const list = el('ul', 'credit-list');
-    for (const [what, who] of CREDITS) put(list, put(el('li'), el('span', 'what', what), el('span', 'who', who)));
-    sheet.replaceChildren(put(el('div', 'panel credits'), put(el('div', 'credits-top'), el('h2', '', '크레딧'), closeBtn), list));
-    sheet.hidden = false; closeBtn.focus({ preventScroll: true });
-  }
 
   // 닭장: 선반에 놓인 것 가운데 하나를 집어 보고, 뼈로 고른다
   function openShop() {

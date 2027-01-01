@@ -38,11 +38,14 @@ for (const c of CASES) {
   if (c.save) await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(c.save)]);
   tGo = Date.now();
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'commit' });   // 다 받을 때까지 기다리지 않고, 화면이 뜨는 때를 잰다
-  await page.waitForSelector('.map, .opening', { timeout: 180000 });
+  await page.waitForSelector('.main-screen, .map, .opening', { timeout: 180000 });
   const tMap = await page.evaluate(() => performance.now()), atMap = got();
-  // 처음 온 사람은 이야기의 표지를 본다. 건너뛰고 지도로 간다
+  // 메인 화면에서 시작한다. 처음 온 사람에게는 이야기가 나오니 건너뛰고 지도로 간다. 시작을 누르고 지도가 뜰 때까지를 따로 잰다
+  const t2 = Date.now();
+  if (await page.locator('.main-row .start').count()) { await page.click('.main-row .start'); await page.waitForSelector('.map, .opening', { timeout: 180000 }); }
   const skip = page.locator('.opening .skip');
   if (await skip.count()) { await skip.click(); await page.waitForSelector('.map'); }
+  const tStart = Date.now() - t2;
   await page.waitForTimeout(c.rest);
   const t1 = Date.now();
   await page.click('.go');
@@ -52,7 +55,7 @@ for (const c of CASES) {
   let seen = -1, still = 0;
   while (still < 4) { await page.waitForTimeout(500); if (files === seen && open <= 0) still++; else { seen = files; still = 0; } }
   const tAll = await page.evaluate(() => performance.now()) - 2000;
-  console.log(`${c.label}: 첫 화면까지 ${sec(tMap)} (${atMap}), 싸움이 뜨기까지 ${sec(tFight)} (${atFight}), 다 받으면 ${got()}, 들어온 지 ${sec(tAll)} 뒤. 배경음악을 다 받은 때: ${tuneAt.join(', ') || '받지 않음'}`);
+  console.log(`${c.label}: 첫 화면까지 ${sec(tMap)} (${atMap}), 시작을 누르고 지도까지 ${sec(tStart)}, 싸움이 뜨기까지 ${sec(tFight)} (${atFight}), 다 받으면 ${got()}, 들어온 지 ${sec(tAll)} 뒤. 배경음악을 다 받은 때: ${tuneAt.join(', ') || '받지 않음'}`);
   await ctx.close();
 }
 await browser.close(); server.close();

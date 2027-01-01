@@ -43,9 +43,9 @@ async function run(voice) {
     AudioBufferSourceNode.prototype.start = /** @this {AudioBufferSourceNode} */ function (/** @type {any[]} */ ...a) { if (this.buffer && this.buffer.duration > 1) w.__clips.push([performance.now(), this.buffer.duration]); return /** @type {any} */ (start).apply(this, a); };
   });
   await page.goto(`http://127.0.0.1:${PORT}/`);
-  await page.waitForSelector('.opening'); await page.waitForTimeout(1200);
+  await page.waitForSelector('.main-screen'); await page.waitForTimeout(1200);
   const t0 = await page.evaluate(() => performance.now());
-  await page.click('.tale-row .primary');
+  await page.click('.main-row .start');
   await page.waitForSelector('.tale-row .late', { timeout: 40000 }); await page.waitForTimeout(3800);
   const title = (await page.evaluate(() => /** @type {any} */ (window).__title) - t0) / 1000;
   const out = await page.evaluate((t) => { const w = /** @type {any} */ (window); return { rows: w.__rows.map((/** @type {number[]} */ x) => [(/** @type {number} */ (x[0]) - t) / 1000, ...x.slice(1)]), clips: w.__clips.map((/** @type {number[]} */ x) => [(/** @type {number} */ (x[0]) - t) / 1000, x[1]]) }; }, t0);

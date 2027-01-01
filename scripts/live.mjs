@@ -1,5 +1,5 @@
 // 올라간 게임이 실제 주소에서 제대로 뜨는지 본다.   node scripts/live.mjs [주소]
-// 처음 온 사람처럼 들어가서 이야기를 건너뛰고 첫 싸움을 연다. 그동안 받지 못한 파일이나 콘솔 오류가 있으면 적고 1로 끝난다.
+// 처음 온 사람처럼 들어가서 메인 화면에서 시작하고, 이야기를 건너뛰고, 지도에서 설정과 크레딧을 열어 보고, 첫 싸움을 연다. 그동안 받지 못한 파일이나 콘솔 오류가 있으면 적고 1로 끝난다.
 // 창을 띄우지 않고 소리도 내지 않는다.
 import { chromium } from 'playwright';
 
@@ -17,11 +17,21 @@ page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.
 const sec = (/** @type {number} */ ms) => (ms / 1000).toFixed(1) + '초';
 const t0 = Date.now();
 await page.goto(SITE, { waitUntil: 'commit' });
-await page.waitForSelector('.map, .opening', { timeout: 60000 });
+await page.waitForSelector('.main-screen', { timeout: 60000 });
 const tFirst = Date.now() - t0, title = await page.title();
-const first = (await page.locator('.opening').count()) ? '이야기의 표지' : '지도';
-const skip = page.locator('.opening .skip');
-if (await skip.count()) { await skip.click(); await page.waitForSelector('.map'); }
+const first = (await page.locator('.main-row .start').textContent()) ?? '';
+await page.click('.main-row .start');
+await page.waitForSelector('.opening', { timeout: 60000 });
+await page.click('.opening .skip');
+await page.waitForSelector('.map');
+await page.getByRole('button', { name: '설정', exact: true }).click();
+await page.waitForSelector('.settings');
+const knobs = await page.locator('.settings .groove').count();
+await page.click('.set-credit');
+const credits = await page.locator('.credit-list li').allTextContents();
+if (!credits.some((c) => c.includes('elevenlabs.io'))) bad.push('크레딧에 ElevenLabs 의 출처 표시가 없음');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+if (await page.locator('.settings').count()) bad.push('설정 창이 닫히지 않음');
 await page.click('.go');
 await page.waitForSelector('.battle', { timeout: 60000 });
 const tFight = Date.now() - t0;
@@ -32,7 +42,7 @@ const tSound = Date.now() - t0;
 for (const s of sounds) if (!got.has(base + s)) bad.push('받지 못함: ' + s);
 
 console.log(`주소 ${SITE}`);
-console.log(`제목 "${title}", 첫 화면은 ${first}(${sec(tFirst)}), 첫 싸움이 뜬 때 ${sec(tFight)}, 소리 파일을 다 받은 때 ${sec(tSound)}, 받은 파일 ${got.size}개`);
+console.log(`제목 "${title}", 메인 화면이 뜬 때 ${sec(tFirst)}(단추는 "${first}"), 설정의 홈 ${knobs}개, 크레딧 ${credits.length}줄, 첫 싸움이 뜬 때 ${sec(tFight)}, 소리 파일을 다 받은 때 ${sec(tSound)}, 받은 파일 ${got.size}개`);
 console.log(bad.length ? bad.map((b) => '[문제] ' + b).join('\n') : '문제 없음');
 await browser.close();
 process.exit(bad.length ? 1 : 0);

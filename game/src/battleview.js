@@ -2,6 +2,8 @@
 // 싸움을 그린다. 규칙(sim)의 상태를 읽기만 하고 바꾸지 않는다.
 import { draw, drawBg, px, count, frame } from './assets.js';
 import { scale } from './dom.js';
+import { save } from './save.js';
+import { createMini, EDGE } from './minimap.js';
 import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R, REEL, WEASEL, SNAKE, RUSH } from './sim/data.js';
 
 /**
@@ -31,14 +33,18 @@ const CREAM = '#fbf2d8', INK = '#2c1a10', RED = '#c93a25', GOLD = '#f5c236';
  * @param {HTMLCanvasElement} mini 위쪽의 작은 지도
  */
 export function createView(canvas, mini) {
-  const got = canvas.getContext('2d'), gotMini = mini.getContext('2d');
-  if (!got || !gotMini) throw new Error('이 브라우저에서는 그림을 그릴 수 없습니다');
-  const ctx = got, mctx = gotMini;
+  const got = canvas.getContext('2d'), map = createMini(mini);
+  if (!got) throw new Error('이 브라우저에서는 그림을 그릴 수 없습니다');
+  const ctx = got;
   let W = 0, H = 0, dpr = 1, s = 40, gy = 0, k = 1, ui = 1;
   let camX = 0, lead = 0, clock = 0, shake = 0, mask = 0, coop = 0;
   let coopHit = -9, denHit = -9, roosterHit = -9, rushAt = -9, downFrom = 0, endT = -1, prevRooster = 0, lastDirt = 0;
   /** @type {number|null} 가운데에 둘 자리. 판을 시작할 때 굴에서 닭장까지 훑어 보일 때 쓴다 */
   let focus = null;
+  /** @type {number|null} 작은 지도를 누르고 있는 동안 비출 자리 */
+  let peek = null;
+  /** 작은 지도에서 손을 뗀 뒤, 수탉에게 미끄러져 돌아가는 남은 시간 */
+  let back = 0;
   /** @type {Map<number, number>} */ const prev = new Map();
   /** @type {Map<number, number>} */ const squash = new Map();
   /** @type {Map<number, number>} */ const born = new Map();
@@ -65,7 +71,7 @@ export function createView(canvas, mini) {
     // 아래쪽 단추들이 닭들의 발을 가리지 않게 바닥줄을 넉넉히 올려 둔다
     const below = Math.min(3.9, Math.max(2.8, (H / s) * 0.34));
     gy = Math.round(H - below * s);
-    mini.width = Math.max(1, Math.round(mini.clientWidth * dpr)); mini.height = Math.max(1, Math.round(mini.clientHeight * dpr));
+    map.resize(dpr, ui);
   }
 
   /** 규칙이 한 번 돌기 전에 불러서, 그 사이를 부드럽게 이어 그릴 수 있게 한다 @param {Battle} b */
@@ -396,26 +402,6 @@ export function createView(canvas, mini) {
     if (r) note(W - 48 * u, r, hotR, 1);
   }
 
-  /** 판 전체를 끈 한 가닥에 꿴 구슬처럼 줄여 보인다 @param {Battle} b @param {number} rx */
-  function drawMini(b, rx) {
-    const w = mini.width, h = mini.height; if (w < 8) return;
-    const q = dpr * ui, pad = 12 * q, sc = (w - pad * 2) / b.stage.length, mx = (/** @type {number} */ x) => pad + x * sc, base = h - 7 * q;
-    mctx.clearRect(0, 0, w, h); mctx.lineJoin = 'round'; mctx.lineCap = 'round';
-    /** @param {string} fill @param {number} [line] */
-    const inked = (fill, line = 1.5) => { mctx.fillStyle = fill; mctx.fill(); mctx.strokeStyle = INK; mctx.lineWidth = line * q; mctx.stroke(); };
-    mctx.strokeStyle = INK; mctx.lineWidth = 5 * q; mctx.beginPath(); mctx.moveTo(pad, base); mctx.lineTo(w - pad, base); mctx.stroke();
-    mctx.strokeStyle = '#e6cf9f'; mctx.lineWidth = 2 * q; mctx.beginPath(); mctx.moveTo(pad, base); mctx.lineTo(w - pad, base); mctx.stroke();
-    for (const p of b.patches) { const ph = (4 + 5 * (p.left / p.cap)) * q; mctx.beginPath(); mctx.roundRect(mx(p.x - PATCH_R), base - ph, PATCH_R * 2 * sc, ph + 2 * q, 2 * q); inked(p.left > 0 ? '#f0a08f' : '#8b6a55'); }
-    // 지금 화면에 보이는 곳
-    const half = W / (2 * s), vx = mx(Math.max(0, camX - half)), vw = Math.min(w - pad * 2, half * 2 * sc);
-    for (const [col, lw] of /** @type {[string, number][]} */ ([[INK, 4], [CREAM, 1.8]])) { mctx.strokeStyle = col; mctx.lineWidth = lw * q; mctx.beginPath(); mctx.roundRect(vx, 3 * q, vw, h - 6 * q, 4 * q); mctx.stroke(); }
-    mctx.beginPath(); mctx.roundRect(mx(b.coop.x) - 5 * q, base - 11 * q, 10 * q, 12 * q, 2 * q); inked('#84b749');
-    mctx.beginPath(); mctx.arc(mx(b.den.x), base + q, 7.5 * q, Math.PI, 0); mctx.closePath(); inked('#e06a48');
-    for (const u of b.units) { mctx.beginPath(); mctx.arc(mx(u.x), base - (u.side === 'us' ? 3 : 4) * q, (u.kind === 'boss' ? 4.6 : 2.6) * q, 0, 7); inked(u.side === 'us' ? CREAM : '#ff8a66', 1); }
-    for (const e of b.eggs) { if (e.by && Math.sin(clock * 12) < 0) continue; mctx.beginPath(); mctx.ellipse(mx(e.x), base - 9 * q, 2.8 * q, 3.6 * q, 0, 0, 7); mctx.fillStyle = '#ffffff'; mctx.fill(); mctx.strokeStyle = e.by ? RED : INK; mctx.lineWidth = 1.3 * q; mctx.stroke(); }
-    if (b.rooster.state !== 'down' || b.stage.eggs) { const x = mx(rx), y = base - 13 * q; mctx.beginPath(); mctx.moveTo(x, y + 7 * q); mctx.lineTo(x - 5.5 * q, y - 2.5 * q); mctx.lineTo(x + 5.5 * q, y - 2.5 * q); mctx.closePath(); inked(GOLD); }
-  }
-
   /**
    * 한 장을 그린다.
    * @param {Battle} b @param {number} a 규칙이 마지막으로 돈 뒤 흐른 정도(0에서 1) @param {number} dt 지난 그림 뒤 흐른 시간
@@ -426,11 +412,17 @@ export function createView(canvas, mini) {
     const r = b.rooster, rx = roosterX(b, a), half = W / (2 * s);
     const wantLead = r.face * Math.min(2.4, half * 0.2);
     lead += (wantLead - lead) * (1 - Math.exp(-dt * 2.2));
-    const goal = focus ?? rx + lead, lo = -4 + half, hi = b.stage.length + 4 - half;
+    const goal = peek ?? focus ?? rx + lead, lo = -EDGE + half, hi = b.stage.length + EDGE - half;
     const clamped = lo < hi ? Math.min(hi, Math.max(lo, goal)) : b.stage.length / 2;
-    camX = focus !== null || Math.abs(clamped - camX) > half * 3 ? clamped : camX + (clamped - camX) * (1 - Math.exp(-dt * 6));
+    /** 한 장 그리는 사이에 가려는 자리까지 남은 거리의 몇 할을 갈지. 1이면 바로 간다 */
+    let haste = 1;
+    if (peek !== null) haste = 1 - Math.exp(-dt * 18);                         // 지도를 끄는 손가락을 바짝 따라간다
+    else if (focus !== null) back = 0;
+    else if (back > 0) { back = Math.max(0, back - dt); haste = 1 - Math.exp(-dt * 9); }   // 멀리 보고 있었어도 건너뛰지 않고 미끄러져 돌아온다
+    else if (Math.abs(clamped - camX) <= half * 3) haste = 1 - Math.exp(-dt * 6);
+    camX += (clamped - camX) * haste;
     shake = Math.max(0, shake - dt);
-    const jolt = shake > 0 ? Math.sin(clock * 90) * shake * 10 : 0;
+    const jolt = shake > 0 && save.shake ? Math.sin(clock * 90) * shake * 10 : 0;   // 설정에서 화면 흔들림을 끌 수 있다
     ctx.setTransform(dpr, 0, 0, dpr, 0, jolt * dpr);
     ctx.imageSmoothingQuality = 'high';
     drawBg(ctx, b.stage.scene, camX, s, gy, W, H);
@@ -522,7 +514,7 @@ export function createView(canvas, mini) {
     fx = fx.filter((f) => f.t < f.life);
     if (!b.over) edges(b);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawMini(b, rx);
+    map.paint(b, { rx, from: camX - half, to: camX + half, held: peek !== null, clock, mask, coop });
   }
 
   return {
@@ -533,6 +525,8 @@ export function createView(canvas, mini) {
     setCoop(n) { coop = n; },
     /** @param {number|null} x */
     setFocus(x) { focus = x; },
+    /** 작은 지도에서 누른 자리를 비춘다. null 을 주면 수탉에게 돌아간다 @param {number|null} localX 널의 왼쪽 끝에서 잰 자리 @param {number} length 판의 길이 */
+    peek(localX, length) { if (localX === null) { if (peek !== null) back = 0.8; peek = null; } else peek = map.worldX(localX, length); },
     /** 지금 화면 한가운데에 놓인 자리 */
     cam() { return camX; },
     /** @param {number|null} x */

@@ -95,10 +95,10 @@ export async function loadAtlas() {
 
 /** 어느 화면에나 쓰는 소품 그림의 파일 @returns {string[]} */
 export function baseFiles() { return [...atlas.sheets.filter((n) => n.startsWith('base')), ...UI_BASE]; }
-/** 어느 화면에나 나오는 단추와 팻말의 그림. style.css 가 바탕 그림으로 쓰는데, 미리 받아 두어 화면이 뜰 때 한꺼번에 보이게 한다 */
-const UI_BASE = ['go-comb-0', 'go-comb-1', 'go-milk-0', 'go-milk-1', 'go-yolk-0', 'go-yolk-1', 'btn-milk', 'board', 'logo'].map((n) => `ui/${n}.webp`);
+/** 어느 화면에나 나오는 단추와 팻말, 그리고 설정 창의 막대 그림. style.css 가 바탕 그림으로 쓰는데, 미리 받아 두어 화면이 뜰 때 한꺼번에 보이게 한다 */
+const UI_BASE = ['go-comb-0', 'go-comb-1', 'go-milk-0', 'go-milk-1', 'go-yolk-0', 'go-yolk-1', 'btn-milk', 'board', 'logo', 'bar-0', 'bar-1'].map((n) => `ui/${n}.webp`);
 /** 싸움 화면의 부품 그림 */
-export const UI_BATTLE = ['arrow', 'trough', 'slot', 'plank', 'btn-comb', 'bar-0', 'bar-1', 'bar-2', 'sign'].map((n) => `ui/${n}.webp`);
+export const UI_BATTLE = ['arrow', 'trough', 'slot', 'plank', 'btn-comb', 'bar-2', 'sign'].map((n) => `ui/${n}.webp`);
 
 /** 그림 1단위의 화소 수 */
 export function px() { return atlas.px; }
@@ -184,6 +184,8 @@ export function draw(ctx, name, i, x, y, k, o) {
   if (a < 1) ctx.globalAlpha = 1;
 }
 
+/** 배경 그림의 맨 아래 몇 줄에는 구운 땅의 끝이 걸려서 까만 자국이 있다. 그 줄들은 빼고 그린다. 그대로 그리면 화면 아래쪽에 가로로 긴 얼룩이 줄지어 보인다 */
+const TRIM = 12;
 /**
  * 배경을 그린다. 그림이 닿지 않는 위와 아래는 그림의 끝을 뒤집어 이어 붙인다. 화면에 걸친 조각만 받아서 그린다.
  * @param {CanvasRenderingContext2D} ctx @param {string} scene
@@ -192,14 +194,14 @@ export function draw(ctx, name, i, x, y, k, o) {
  */
 export function drawBg(ctx, scene, camX, s, gy, W, H, x0 = 0, x1 = W) {
   const b = atlas.bg[scene]; if (!b) return;
-  const k = s / atlas.px, top = gy - (b.h - b.floor) * k, bottom = top + b.h * k;
+  const k = s / atlas.px, top = gy - (b.h - b.floor) * k, tall = (b.h - TRIM) * k, bottom = top + tall;
   const left = W / 2 + (b.x0 - camX) * s;
   for (let i = 0; i < b.tiles.length; i++) {
     const x = Math.floor(left + i * b.tile * k), w = Math.ceil(Math.min(b.tile, b.w - i * b.tile) * k) + 1;
     if (x > x1 || x + w < x0) continue;
     const name = /** @type {string} */ (b.tiles[i]), im = images.get(name);
     if (!im) { image(name, false); continue; }
-    ctx.drawImage(im, x, top, w, b.h * k);
+    ctx.drawImage(im, 0, 0, im.width, im.height - TRIM, x, top, w, tall);
     const strip = Math.min(im.height, 256), sh = strip * k;
     for (let y = top, n = 0; y > 0; y -= sh, n++) {
       // 위로 한 번씩 뒤집어 가며 잇는다
@@ -208,11 +210,34 @@ export function drawBg(ctx, scene, camX, s, gy, W, H, x0 = 0, x1 = W) {
     }
     for (let y = bottom, n = 0; y < H; y += sh, n++) {
       ctx.save(); ctx.translate(x, y); ctx.scale(1, n % 2 ? 1 : -1);
-      ctx.drawImage(im, 0, im.height - strip, im.width, strip, 0, n % 2 ? 0 : -sh, w, sh); ctx.restore();
+      ctx.drawImage(im, 0, im.height - TRIM - strip, im.width, strip, 0, n % 2 ? 0 : -sh, w, sh); ctx.restore();
     }
   }
 }
 
+/**
+ * 그림 한 장에서 바닥 그림자의 끝을 부드럽게 지운 것. 아직 받지 않은 그림이면 받아 두기만 하고 null 을 준다.
+ * 구운 그림은 칸의 끝에서 그림자가 자로 자른 듯 끊긴다. 싸움에서는 닭이 움직여서 보이지 않지만, 가만히 서 있는 메인 화면에서는 그 세로줄이 눈에 띈다.
+ * @param {string} name @param {number} i @returns {{ canvas: HTMLCanvasElement, ax: number, ay: number }|null} ax, ay 는 발 디딘 자리
+ */
+export function softShadow(name, i) {
+  const f = frame(name, i); if (!f) return null;
+  const sheet = /** @type {string} */ (atlas.sheets[f[0]]), im = images.get(sheet);
+  if (!im) { image(sheet, false); return null; }
+  const w = f[3], h = f[4], c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null;
+  g.drawImage(im, f[1], f[2], w, h, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), a = d.data, FADE = 40;
+  // 몸은 불투명하고 그림자는 비친다. 비치는 화소만 칸의 왼쪽과 오른쪽 끝으로 갈수록 옅게 한다
+  for (let y = 0, p = 3; y < h; y++) for (let x = 0; x < w; x++, p += 4) {
+    const v = /** @type {number} */ (a[p]), edge = Math.min(x, w - 1 - x); if (!v || v > 200 || edge >= FADE) continue;
+    const t = edge / FADE; a[p] = Math.round(v * t * t * (3 - 2 * t));
+  }
+  g.putImageData(d, 0, 0);
+  return { canvas: c, ax: f[5], ay: f[6] };
+}
+
+const INK = '#2c1a10';
 /** @type {Map<string, { canvas: HTMLCanvasElement, ax: number, ay: number }>} */
 const shades = new Map();
 /**
@@ -230,11 +255,75 @@ export function silhouette(name, i, color) {
   g.drawImage(im, f[1], f[2], f[3], f[4], 0, 0, f[3], f[4]);
   const d = g.getImageData(0, 0, f[3], f[4]), a = d.data, n = parseInt(color.slice(1), 16);
   for (let p = 0; p < a.length; p += 4) {
-    const v = Math.min(1, Math.max(0, (/** @type {number} */ (a[p + 3]) / 255 - 0.62) / 0.3));
+    const v = solid(/** @type {number} */ (a[p + 3]));
     a[p] = n >> 16; a[p + 1] = (n >> 8) & 255; a[p + 2] = n & 255; a[p + 3] = Math.round(v * 255);
   }
   g.putImageData(d, 0, 0);
   const out = { canvas: c, ax: f[5], ay: f[6] }; shades.set(key, out); return out;
+}
+
+/**
+ * 그림 한 장을 k 배로 그려 화소를 읽는다. 아직 받지 않은 그림이면 받아 두기만 하고 null 을 준다.
+ * @param {string} name @param {number} i @param {number} k @returns {{ f: Frame, d: ImageData }|null}
+ */
+function pixels(name, i, k) {
+  const f = frame(name, i); if (!f) return null;
+  const sheet = /** @type {string} */ (atlas.sheets[f[0]]), im = images.get(sheet); if (!im) { image(sheet, false); return null; }
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(f[3] * k)); c.height = Math.max(1, Math.ceil(f[4] * k));
+  const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null;
+  g.imageSmoothingQuality = 'high'; g.drawImage(im, f[1], f[2], f[3], f[4], 0, 0, f[3] * k, f[4] * k);
+  return { f, d: g.getImageData(0, 0, c.width, c.height) };
+}
+/** 비치는 정도(0에서 255)를 보고 몸인지 잰다. 몸은 1, 바닥에 드리운 그림자는 0 이다 @param {number} v */
+const solid = (v) => Math.min(1, Math.max(0, (v / 255 - 0.62) / 0.3));
+/**
+ * 그림 한 장을 작게 오려 낸 것. 바닥에 드리운 그림자를 빼고 몸에 테를 두른다. 작은 지도와 체력 막대의 끝에 세워 둔다.
+ * 매번 새로 만드므로 쓰는 쪽에서 간직해 둔다. 아직 받지 않은 그림이면 null 이다.
+ * @param {string} name @param {number} i @param {number} k 크기 @param {number} edge 테의 굵기 @param {string} color 테의 색 '#rrggbb' @param {number} [lit] 몸을 이만큼 밝게 한다
+ * @returns {{ canvas: HTMLCanvasElement, ax: number, ay: number }|null} ax, ay 는 발 디딘 자리
+ */
+export function cutout(name, i, k, edge, color, lit = 1) {
+  // 만들 크기의 두 배로 줄여 놓고 오린다. 원래 크기로 오리면 느린 폰에서 한 장에 0.02초가 넘게 걸린다
+  const k2 = Math.min(1, k * 2), got = pixels(name, i, k2); if (!got) return null;
+  const { f, d } = got, a = d.data, n = parseInt(color.slice(1), 16), r = new ImageData(d.width, d.height), b = r.data;
+  for (let p = 0; p < a.length; p += 4) {
+    const v = solid(/** @type {number} */ (a[p + 3]));
+    b[p] = n >> 16; b[p + 1] = (n >> 8) & 255; b[p + 2] = n & 255; b[p + 3] = Math.round(v * 255);
+    for (let m = 0; m < 3; m++) a[p + m] = Math.min(255, /** @type {number} */ (a[p + m]) * lit + (lit - 1) * 22);
+    a[p + 3] = /** @type {number} */ (b[p + 3]);
+  }
+  /** @param {ImageData} x */
+  const hold = (x) => { const c = document.createElement('canvas'); c.width = x.width; c.height = x.height; c.getContext('2d')?.putImageData(x, 0, 0); return c; };
+  const body = hold(d), rim = hold(r), w = (d.width / k2) * k, h = (d.height / k2) * k, pad = Math.ceil(edge + 1);
+  const c = document.createElement('canvas'); c.width = Math.ceil(w) + pad * 2; c.height = Math.ceil(h) + pad * 2;
+  const g = c.getContext('2d'); if (!g) return null;
+  g.imageSmoothingQuality = 'high';
+  for (let m = 0; m < 16; m++) g.drawImage(rim, pad + Math.cos((m * Math.PI) / 8) * edge, pad + Math.sin((m * Math.PI) / 8) * edge, w, h);
+  g.drawImage(body, pad, pad, w, h);
+  return { canvas: c, ax: pad + f[5] * k, ay: pad + f[6] * k };
+}
+/**
+ * 그림자를 뺀 몸이 잘리지 않고 통째로 들어간 작은 그림. 발 디딘 곳을 맨 아래에 맞추고 먹빛 테를 두른다. 체력 막대의 끝에 세워 두는 닭장과 굴에 쓴다.
+ * 그림이 아직 안 왔으면 오는 대로 그린다.
+ * @param {string} name @param {number} i @param {number} w 화면에서의 너비 @param {number} h 높이 @returns {HTMLCanvasElement}
+ */
+export function badge(name, i, w, h) {
+  const c = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1) * Math.max(1, scale());
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = w / 16 + 'rem'; c.style.height = h / 16 + 'rem'; c.className = 'thumb';
+  const paint = () => {
+    // 몸이 차지하는 칸을 잰다. 넷에 하나씩만 보아도 넉넉하다
+    const S = 0.25, got = pixels(name, i, S), g = c.getContext('2d'); if (!got || !g) return;
+    const { f, d } = got; let x0 = d.width, x1 = -1, y0 = d.height, y1 = -1;
+    for (let y = 0, p = 3; y < d.height; y++) for (let x = 0; x < d.width; x++, p += 4) if (solid(/** @type {number} */ (d.data[p])) > 0.35) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+    if (x1 < 0) return;
+    const edge = 1.5 * dpr, k = Math.min((c.width - edge * 2 - 2) / ((x1 - x0) / S), (c.height - edge * 2 - 2) / ((y1 - y0) / S)), cut = cutout(name, i, k, edge, INK); if (!cut) return;
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(cut.canvas, c.width / 2 - ((x0 + x1) / 2 / S - f[5]) * k - cut.ax, c.height - edge - 1 - (y1 / S - f[6]) * k - cut.ay);
+  };
+  const f = frame(name, i); if (!f) return c;
+  const sheet = /** @type {string} */ (atlas.sheets[f[0]]);
+  if (images.has(sheet)) paint(); else image(sheet, true).then(paint, () => {});
+  return c;
 }
 
 /** @param {string} scene @returns {Bg|null} */

@@ -5,6 +5,7 @@
 // 목소리는 처음 이야기를 들려주는 줄들이다(say). 효과음과 같은 길로 나가므로 소리를 끄면 함께 꺼진다.
 // 목소리가 나오는 동안에는 효과음만 조금 낮춘다. 큰 소리가 울릴 때 말이 묻히지 않게 하려는 것이다.
 // 배경음악은 화면이 바라는 곡 하나를 끝없이 되풀이해 튼다(music). 곡의 파일과 되풀이 구간은 musicmap.js 에 적혀 있고 scripts/music.py 가 만든다.
+// 배경음악, 효과음, 목소리는 각각 크기를 조절하는 마디(knobs)를 지나간다. 설정 창이 setLevel 로 그 크기를 바꾼다.
 import { SFX_URL, MARK, SFX } from './sfxmap.js';
 import { MUSIC, MUSIC_RATE } from './musicmap.js';
 
@@ -15,6 +16,11 @@ let out = null;
 /** @type {GainNode|null} 효과음만 지나는 길 */
 let fx = null;
 let muted = false;
+/** @typedef {'music'|'sfx'|'voice'} Kind */
+/** 설정에서 고른 크기. 1이 소리를 만들 때 맞춰 둔 크기다 @type {Record<Kind, number>} */
+const level = { music: 1, sfx: 1, voice: 1 };
+/** 배경음악, 효과음, 목소리가 각각 지나가는 길목 @type {Record<Kind, GainNode>|null} */
+let knobs = null;
 /** @type {Record<string, number>} 같은 소리가 겹쳐 쏟아지지 않게, 마지막으로 낸 때를 적어 둔다 */
 const last = {};
 
@@ -27,7 +33,9 @@ export function start() {
     ac = new AC();
     const comp = ac.createDynamicsCompressor();
     out = ac.createGain(); out.gain.value = muted ? 0 : 0.5;
-    fx = ac.createGain(); fx.connect(out);
+    const a = ac, knob = (/** @type {Kind} */ kind, /** @type {AudioNode} */ to) => { const g = a.createGain(); g.gain.value = level[kind]; g.connect(to); return g; };
+    knobs = { music: knob('music', ac.destination), sfx: knob('sfx', out), voice: knob('voice', out) };
+    fx = ac.createGain(); fx.connect(knobs.sfx);
     out.connect(comp); comp.connect(ac.destination);
   } catch { ac = null; }
   retune();
@@ -35,6 +43,19 @@ export function start() {
 
 /** @param {boolean} m */
 export function setMuted(m) { muted = m; if (out) out.gain.value = m ? 0 : 0.5; retune(); }
+
+/**
+ * 소리의 크기를 바꾼다. 소리가 켜지기 전에도 부를 수 있다.
+ * 귀에는 크기가 곱으로 들리므로 눈금을 1.5제곱해서 쓴다. 눈금 7이 만들 때 맞춰 둔 크기(1배)이고, 10이면 1.7배(4.6dB 더 큼), 3이면 0.28배(11dB 작음)다.
+ * @param {Kind} kind @param {number} v 눈금. 0에서 10까지
+ */
+export function setLevel(kind, v) {
+  level[kind] = (v / 7) ** 1.5;
+  if (!ac || !knobs) return;
+  // 뚝뚝 끊기지 않게 아주 잠깐에 걸쳐 바꾼다. 소리가 안 나는 동안에는 브라우저가 이 변화를 미뤄 두었다가 다음 소리가 날 때 시작하므로, 끝난 값을 따로 못 박아 둔다
+  const gain = knobs[kind].gain, now = ac.currentTime;
+  gain.cancelScheduledValues(now); gain.setTargetAtTime(level[kind], now, 0.015); gain.setValueAtTime(level[kind], now + 0.15);
+}
 
 /** 화면이 가려지면 소리를 멈춘다 @param {boolean} on */
 export function awake(on) { if (!ac) return; if (on) ac.resume().catch(() => {}); else ac.suspend().catch(() => {}); }
@@ -72,12 +93,12 @@ export function readyVoice(urls) { for (const u of urls) clip(u); }
 function duck() { if (ac && fx) fx.gain.setTargetAtTime(speaking.size ? UNDER : 1, ac.currentTime, speaking.size ? 0.04 : 0.12); }
 /** 목소리 한 줄을 튼다. 아직 다 받지 못했으면 조금 기다렸다가 틀고, 너무 늦으면 그 줄은 넘어간다 @param {string} u */
 export function say(u) {
-  if (!ac || !out) return;
-  const a = ac, o = out, mine = talk, asked = a.currentTime;
+  if (!ac || !knobs) return;
+  const a = ac, to = knobs.voice, mine = talk, asked = a.currentTime;
   clip(u).then((b) => {
     if (!b || mine !== talk || a.currentTime - asked > 0.6) return;
     const s = a.createBufferSource(), g = a.createGain();
-    s.buffer = b; g.gain.value = VOICE; s.connect(g); g.connect(o); s.onended = () => { speaking.delete(s); duck(); };
+    s.buffer = b; g.gain.value = VOICE; s.connect(g); g.connect(to); s.onended = () => { speaking.delete(s); duck(); };
     speaking.add(s); s.start(); duck();
   });
 }
@@ -139,7 +160,7 @@ export function play(name) {
   src.connect(g); g.connect(fx); src.start(0, Math.max(0, spot[0] + shift), spot[1]);
 }
 
-// 배경음악. 효과음과 달리 소리를 누르는 장치를 거치지 않고 스피커로 바로 나간다. 큰 효과음이 날 때 음악이 함께 출렁이지 않게 하려는 것이다.
+// 배경음악. 효과음과 달리 소리를 누르는 장치를 거치지 않고, 크기를 조절하는 길목만 지나서 스피커로 나간다. 큰 효과음이 날 때 음악이 함께 출렁이지 않게 하려는 것이다.
 // 곡은 파일 하나를 통째로 풀어 두고 그 안의 한 구간을 되풀이한다. 파일의 앞뒤에는 구간의 끝과 처음이 0.5초씩 덧대어 있어서,
 // 브라우저가 mp3 를 풀 때 앞에 빈 시간을 조금 붙여도 이음매가 생기지 않는다.
 /** 곡을 끌 때 줄이는 시간, 멈춘 자리에서 이을 때 키우는 시간, 처음부터 틀 때 키우는 시간(초) */
@@ -194,7 +215,7 @@ export function music(name) {
 
 /** 바라는 곡과 나오는 곡을 맞춘다 */
 function retune() {
-  if (!ac) return;
+  if (!ac || !knobs) return;
   const want = muted ? null : wish, now = ac.currentTime;
   if (tune && tune.name === want) return;
   if (tune) {
@@ -215,6 +236,6 @@ function retune() {
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = b; src.loop = true; src.loopStart = m.lead; src.loopEnd = m.lead + m.len;
   g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(m.vol, now + rise);
-  src.connect(g); g.connect(ac.destination); src.start(now, m.lead + from);
+  src.connect(g); g.connect(knobs.music); src.start(now, m.lead + from);
   tune = { name: want, src, g, at: now, from, rise, vol: m.vol };
 }

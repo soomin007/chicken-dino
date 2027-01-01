@@ -1,12 +1,13 @@
 // @ts-check
 // 싸움 화면. 규칙을 돌리고, 조작을 받고, 위쪽의 막대와 아래쪽의 단추를 그 상태에 맞춘다.
-import { el, button, pressButton, put, words, icon, TOUCH } from './dom.js';
+import { el, button, pressButton, put, words, icon, at, TOUCH } from './dom.js';
 import { createView } from './battleview.js';
 import { createBattle, step, canSend, growCost, canGrow } from './sim/battle.js';
 import { TICK, BREEDS, BREED_ORDER, FOES, STAGES, RUSH, bonesFor } from './sim/data.js';
 import { save, store } from './save.js';
-import { fetchAll, filesFor, thumb, UI_BATTLE } from './assets.js';
+import { fetchAll, filesFor, thumb, badge, UI_BATTLE } from './assets.js';
 import { roosterMask, battleLooks, ownerOf, coopLook } from './looks.js';
+import { openSettings } from './settings.js';
 import * as sound from './sound.js';
 
 /**
@@ -16,7 +17,7 @@ import * as sound from './sound.js';
  */
 
 /** 처음 겪는 일을 그 자리에서 알려 주는 문구. [대괄호]로 싼 묶음은 줄이 바뀔 때 끊기지 않는다 */
-const flags = { grab: false, down: false, peck: false, rush: false };
+const flags = { grab: false, down: false, peck: false, rush: false, look: false };
 /** @type {Record<string, Hint[]>} */
 const HINTS = {
   yard: [
@@ -57,6 +58,8 @@ const HINTS = {
 const ANY_HINTS = [
   { id: 'l-rush', text: '닭장이 절반이나 부서지자 [자고 있던 병아리들이] [깜짝 놀라 뛰쳐나왔어요!] [곁의 천적들이] [우당탕 나가떨어졌지만,] [이런 일은] [싸움마다 딱 한 번뿐이랍니다.]', when: () => flags.rush, ttl: 10 },
   { id: 'l-grow', text: TOUCH ? '모이가 넉넉히 모였네요! 모이통 위의 [키우기 단추를 누르면] 모이통이 커지고 [저절로 차는 모이도] 늘어난답니다.' : '모이가 넉넉히 모였네요! [G를 누르면] 모이통이 커지고 [저절로 차는 모이도] 늘어난답니다.', when: (b) => b.bin === 0 && (b.feed >= b.cap - 1 || (b.t > 40 && b.feed >= 60)), done: (b) => b.bin > 0, ttl: 12 },
+  // 닭이 화면 밖까지 나가 싸울 때, 작은 지도로 그쪽을 볼 수 있다는 것을 알린다. 끌 수 있다는 것은 그림만 보고는 알 수 없다
+  { id: 'l-look', text: TOUCH ? '닭들이 [멀리까지 나갔네요!] 위쪽의 [작은 지도를 누른 채 끌면] [싸움터를 둘러볼 수 있어요.] 손을 떼면 [수탉에게 돌아온답니다.]' : '닭들이 [멀리까지 나갔네요!] 위쪽의 [작은 지도를 누른 채 끌면] [싸움터를 둘러볼 수 있어요.] 마우스를 놓으면 [수탉에게 돌아온답니다.]', when: (b) => !flags.look && b.t > 20 && b.units.some((u) => u.side === 'us' && !u.gone && u.state !== 'flee' && u.x - b.rooster.x > 15), done: () => flags.look, ttl: 10 },
   { id: 'u-giant', text: '큰 닭은 느릿느릿 걷지만 [맞아도 밀려나지 않아요.] 구렁이도 큰 닭은 [감지 못한답니다.]', when: (b) => b.units.some((u) => u.kind === 'giant'), ttl: 9 },
   { id: 'u-polish', text: '폴리시는 깃털이 눈을 가려서 잘 놀라요. 맞거나 수탉이 울면 [앞으로 냅다 내달려서] 지나가는 천적을 [모조리 들이받는답니다.]', when: (b) => b.units.some((u) => u.kind === 'polish'), ttl: 11 },
 ];
@@ -81,19 +84,20 @@ export async function openBattle(root, index, onDone) {
   const query = new URLSearchParams(location.search), speed = Math.max(1, Number(query.get('speed')) || 1);
   /** @type {((s: Battle) => import('./sim/battle.js').Input)|null} */ let bot = null;
   if (query.get('bot')) { const m = await import('./sim/bot.js'); bot = m.makeBot(m.POLICIES[/** @type {keyof typeof m.POLICIES} */ (query.get('bot'))] ?? m.POLICIES.full); }
-  // 확인용 손잡이. 프로그램이 대신 싸울 때만 밖에서 쓸 수 있다: 규칙을 멈추고, 화면이 따라갈 개체(번호)나 천적의 종류를 정한다
-  const dbg = { b, freeze: false, look: /** @type {string|number|null} */ (query.get('look')), speed };
-  if (bot) /** @type {any} */ (window).__dbg = dbg;
-  flags.grab = flags.down = flags.peck = flags.rush = false;
+  // 확인용 손잡이. 프로그램이 대신 싸우거나 주소에 ?dbg 를 붙였을 때만 밖에서 쓸 수 있다: 규칙을 멈추고, 화면이 따라갈 개체(번호)나 천적의 종류를 정하고, 화면이 비추는 자리를 잰다
+  const dbg = { b, freeze: false, look: /** @type {string|number|null} */ (query.get('look')), speed, cam: () => 0 };
+  if (bot || query.has('dbg')) /** @type {any} */ (window).__dbg = dbg;
+  flags.grab = flags.down = flags.peck = flags.rush = flags.look = false;
 
   // 화면을 짠다
   const world = /** @type {HTMLCanvasElement} */ (el('canvas', 'world'));
-  const mini = /** @type {HTMLCanvasElement} */ (el('canvas', 'mini'));
-  mini.setAttribute('role', 'img'); mini.setAttribute('aria-label', '판 전체를 줄여 보여 주는 작은 지도');
-  /** @param {string} cls @param {string} name @param {string} art 막대 끝에 세워 둘 그림 @param {number} [i] 그 그림의 장 번호 */
-  const bar = (cls, name, art, i = 0) => ({ box: put(el('div', 'bar ' + cls), thumb(art, i, 54), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), put(el('div', 'bar-win'), el('i'))))) });
+  // 작은 지도. 널에 판 전체를 줄여 그리고, 누른 채 끌면 그 자리를 비춘다
+  const miniArt = /** @type {HTMLCanvasElement} */ (el('canvas')), mini = put(el('div', 'mini'), miniArt);
+  mini.setAttribute('role', 'img'); mini.setAttribute('aria-label', '싸움터 전체를 줄여 보여 주는 작은 지도');
+  /** @param {string} cls @param {string} name @param {HTMLElement} art 막대 끝에 세워 둘 그림 */
+  const bar = (cls, name, art) => ({ box: put(el('div', 'bar ' + cls), art, put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), put(el('div', 'bar-win'), el('i'))))) });
   const owner = ownerOf(stage);
-  const ours = bar('ours', '닭장', 'coop.it', coopLook(save.owned)), theirs = bar('theirs', owner + ' 굴', stage.scene === 'yard' ? 'den.it' : 'denIn.it');
+  const ours = bar('ours', '닭장', badge('coop.it', coopLook(save.owned), 56, 54)), theirs = bar('theirs', owner + ' 굴', badge(stage.scene === 'yard' ? 'den.it' : 'denIn.it', 0, 68, 54));
   // 닭장 막대의 절반 자리에 병아리가 앉아 있다. 막대가 거기까지 닳으면 병아리들이 쏟아져 나오고, 그 뒤로는 자리가 빈다
   const rushMark = put(el('i', 'bar-mark'), thumb(`chick.${b.mods.form.chick}.idle`, 0, 24));
   rushMark.style.setProperty('--at', String(RUSH.at));
@@ -149,8 +153,8 @@ export async function openBattle(root, index, onDone) {
   const screen = put(el('section', 'battle'), stageBox, pad, sheet);
   root.replaceChildren(screen);
 
-  const view = createView(world, mini);
-  view.setMask(mask); view.setCoop(coopLook(save.owned)); view.resize(); view.jump(b);
+  const view = createView(world, miniArt);
+  view.setMask(mask); view.setCoop(coopLook(save.owned)); view.resize(); view.jump(b); dbg.cam = view.cam;
 
   // 조작
   /** @type {'intro'|'play'|'paused'|'over'|'closed'} */
@@ -189,6 +193,22 @@ export async function openBattle(root, index, onDone) {
   }
   // 판의 이름이 떠 있을 때 화면을 누르면 소개를 건너뛴다. 땅을 눌러 수탉을 옮기는 길은 뺐다. 세모 단추와 방향키로만 움직인다 [사용자 2026-12-31]
   world.addEventListener('pointerdown', () => { if (mode === 'intro') introT = 99; });
+  // 작은 지도를 누른 채 끌면 화면만 그 자리를 비춘다. 싸움과 수탉은 그대로 움직이고, 놓으면 화면이 수탉에게 돌아온다 [사용자 2027-01-01]
+  /** 지도를 누르고 있는 손가락. 없으면 -1 */
+  let looker = -1;
+  /** @param {PointerEvent} e */
+  const lookAt = (e) => view.peek(at(e, mini).x, stage.length);
+  const lookEnd = () => { if (looker < 0) return; looker = -1; mini.classList.remove('held'); view.peek(null, stage.length); };
+  mini.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || looker >= 0 || (mode !== 'intro' && mode !== 'play')) return;
+    if (mode === 'intro') introT = 99;
+    looker = e.pointerId; try { mini.setPointerCapture(looker); } catch { /* 붙잡지 못하면 지도 밖으로 나갔을 때 놓은 것이 된다 */ }
+    mini.classList.add('held'); lookAt(e); e.preventDefault();
+    // 스스로 알아낸 사람에게는 안내를 띄우지 않는다
+    flags.look = true; if (!save.seen['l-look']) { save.seen['l-look'] = true; store(); }
+  });
+  mini.addEventListener('pointermove', (e) => { if (e.pointerId === looker) lookAt(e); });
+  for (const type of /** @type {const} */ (['pointerup', 'pointercancel', 'lostpointercapture'])) mini.addEventListener(type, (e) => { if (e.pointerId === looker) lookEnd(); });
   const onResize = () => view.resize();
   window.addEventListener('resize', onResize);
   const onHide = () => { if (document.hidden) { sound.awake(false); if (mode === 'play') pause(); } else sound.awake(true); };
@@ -351,14 +371,15 @@ export async function openBattle(root, index, onDone) {
   }
   function pause() {
     if (mode !== 'play') return;
-    mode = 'paused'; keys.left = keys.right = false; pads.clear(); mvL.classList.remove('held'); mvR.classList.remove('held');
-    const mute = button('ghost', save.mute ? '소리 켜기' : '소리 끄기', () => { save.mute = !save.mute; store(); sound.setMuted(save.mute); mute.textContent = save.mute ? '소리 켜기' : '소리 끄기'; });
-    showSheet('잠깐 쉬어 가요', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), mute]);
+    mode = 'paused'; lookEnd(); keys.left = keys.right = false; pads.clear(); mvL.classList.remove('held'); mvR.classList.remove('held');
+    // 설정 창이 떠 있는 동안에는 멈춤 화면을 치워 두었다가, 창을 닫으면 다시 보인다
+    const set = button('ghost', '설정', () => { sound.play('tap'); sheet.hidden = true; openSettings(root, { onClose: () => { sheet.hidden = false; set.focus({ preventScroll: true }); } }); });
+    showSheet('잠깐 쉬어 가요', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), set]);
   }
   function resume() { if (mode !== 'paused') return; sheet.hidden = true; mode = 'play'; last = performance.now(); }
 
   function finish() {
-    mode = 'over'; hint.hidden = true;
+    mode = 'over'; lookEnd(); hint.hidden = true;
     // 싸움이 끝나면 단추와 막대를 치워 싸움터가 무대가 되게 한다
     screen.classList.add('over'); overFrom = view.cam();
     const won = b.over === 'win';

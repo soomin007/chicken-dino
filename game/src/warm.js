@@ -1,10 +1,23 @@
 // @ts-check
-// 앞으로 쓰일 그림을 조용히 미리 받아 둔다. 처음 이야기를 보는 동안과 지도를 보는 동안에 받아서,
+// 앞으로 쓰일 그림을 조용히 미리 받아 둔다. 메인 화면과 처음 이야기와 지도를 보는 동안에 받아서,
 // 가게의 그림이나 다음 굴의 배경, 싸움에 나올 닭이 그때 가서 늦게 뜨지 않게 한다 [사용자 2027-01-01].
 import { everyFile, filesFor, prefetch, UI_BATTLE } from './assets.js';
-import { STAGES, BREED_ORDER, foesOf } from './sim/data.js';
-import { roosterMask } from './looks.js';
+import { STAGES, BREED_ORDER, foesOf, modsOf } from './sim/data.js';
+import { roosterMask, battleLooks } from './looks.js';
 import { save } from './save.js';
+
+/**
+ * 이 굴의 싸움에 나올 그림을 가장 먼저 받는다. 줄 서 있는 효과음과 배경음악보다도 앞선다.
+ * @param {import('./sim/data.js').Stage} stage @param {string[]} [before] 이보다도 먼저 받을 그림 파일
+ */
+export function warmStage(stage, before = []) {
+  prefetch([...new Set([...before, ...filesFor(battleLooks(stage, save.owned), [stage.scene]), ...UI_BATTLE])], true);
+}
+/** 하던 사람이 메인 화면을 보는 동안, 마당에 나와 있는 닭들과 다음에 싸울 굴의 그림을 받는다 */
+export function warmNext() {
+  const { breeds, form } = modsOf(save.owned), next = STAGES.find((s) => !save.wins[s.id]) ?? STAGES[STAGES.length - 1];
+  if (next) warmStage(next, filesFor(breeds.map((breed) => `${breed}.${form[breed]}.idle`)));
+}
 
 /**
  * 곧 쓰일 것부터 받는다. 지금 모습의 수탉, 굴마다의 배경과 천적, 닭들, 그리고 나머지 차례다.

@@ -1,4 +1,5 @@
 # 구운 그림(out/game/)의 여백을 잘라 game/assets/ 에 모은다.   python scripts/clay/gamepack.py
+# 배경의 이름을 주면(python scripts/clay/gamepack.py yard) 그 배경의 조각만 다시 자르고 다른 그림은 건드리지 않는다.
 # 결과: 묶음마다 한 장씩인 그림, 배경 조각 bg-이름-번호.webp, 그리고 자리표 atlas.json
 #   frames[이름] = [[장 번호, x, y, 너비, 높이, 발 디딘 자리 x, y], ...]  발 디딘 자리는 잘라 낸 그림의 왼쪽 위에서 잰다
 # 묶음은 "한꺼번에 필요한 것끼리" 나눈다. 첫 화면은 base 한 장만 받으면 뜨고, 나머지는 쓰일 때 받는다
@@ -8,7 +9,8 @@
 #   rooster-3-idle   수탉의 몸 하나가 서 있는 모습. 닭장에서 고르기 전에 보여 줄 때는 이것만 있으면 된다
 #   rooster-3        그 몸이 움직이는 장면. 수탉은 한 싸움에 몸 하나만 나온다
 from PIL import Image
-import json, os
+import json, os, sys
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 O = (os.environ.get('CLAY_OUT') or os.path.join(HERE, 'out')).replace('\\', '/').rstrip('/') + '/game/'
@@ -16,6 +18,31 @@ A = os.path.normpath(os.path.join(HERE, '..', '..', 'game', 'assets')).replace('
 os.makedirs(A, exist_ok=True)
 meta = json.load(open(O + 'meta.json'))
 SIZE, TILE = 2048, 1024
+
+def mend(im, floor):
+    """풀밭에 남은 가늘고 검은 금을 메운다. 땅의 주름이 구운 그림에 까만 줄로 남은 것이다. 위나 아래로 다섯 줄 떨어진 풀을 덧댄다"""
+    a = np.asarray(im).astype(float); L = a @ [.299, .587, .114]; h = a.shape[0]; n = 0
+    for y in range(h - floor + 8, h - 8):
+        xs = np.where(L[y] < np.median(L[y - 10:y + 10], axis=0) * 0.72)[0]
+        for run in np.split(xs, np.where(np.diff(xs) > 2)[0] + 1):
+            if len(run) < 4: continue
+            x0, x1 = max(0, run[0] - 4), min(a.shape[1], run[-1] + 5)
+            for d in (-2, -1, 0, 1, 2): a[y + d, x0:x1] = a[y + d + (5 if y + 9 < h else -5), x0:x1]
+            n += 1
+    print('풀밭의 금', n, '곳을 메움'); return Image.fromarray(a.round().astype('uint8'))
+
+def cut(name, b):
+    """배경 한 장을 조각으로 자른다"""
+    im = Image.open(O + f'bg.{name}.png').convert('RGB'); tiles = []
+    if name == 'yard': im = mend(im, b['floor'])
+    for i in range(0, im.width, TILE):
+        n = f'bg-{name}-{i // TILE}.webp'; im.crop((i, 0, min(im.width, i + TILE), im.height)).save(A + n, 'WEBP', quality=80, method=6); tiles.append(n)
+    print('배경', name, im.size, len(tiles), '조각')
+    return {'tiles': tiles, 'tile': TILE, 'w': im.width, 'h': im.height, 'floor': b['floor'], 'x0': b['x0']}
+
+if sys.argv[1:]:
+    for name in sys.argv[1:]: cut(name, meta['bg'][name])
+    sys.exit()
 
 UNITS = ('chick', 'fighter', 'hen', 'giant', 'polish', 'weasel', 'badger', 'snake', 'fox', 'boss')
 
@@ -64,12 +91,7 @@ for group in sorted({i[0] for i in items}, key=lambda g: (g not in ('base', 'fac
 bg = {}
 for name, b in meta['bg'].items():
     if not os.path.exists(O + f'bg.{name}.png'): continue
-    im = Image.open(O + f'bg.{name}.png').convert('RGB'); tiles = []
-    for i in range(0, im.width, TILE):
-        n = f'bg-{name}-{i // TILE}.webp'; im.crop((i, 0, min(im.width, i + TILE), im.height)).save(A + n, 'WEBP', quality=80, method=6)
-        tiles.append(n); total += os.path.getsize(A + n)
-    bg[name] = {'tiles': tiles, 'tile': TILE, 'w': im.width, 'h': im.height, 'floor': b['floor'], 'x0': b['x0']}
-    print('배경', name, im.size, len(tiles), '조각')
+    bg[name] = cut(name, b); total += sum(os.path.getsize(A + n) for n in bg[name]['tiles'])
 
 json.dump({'px': meta['px'], 'sheets': names, 'frames': frames, 'bg': bg}, open(A + 'atlas.json', 'w'), separators=(',', ':'))
 print('그림', len(items), '장,', len(names), '묶음, 모두', total // 1024, 'KB')

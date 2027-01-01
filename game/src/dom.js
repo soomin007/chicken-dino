@@ -62,10 +62,9 @@ const ICONS = {
   right: 'M9 5 L16 12 L9 19',
   pause: 'M8 5 V19 M16 5 V19',
   close: 'M6 6 L18 18 M18 6 L6 18',
-  sound: 'M4 10 H8 L13 6 V18 L8 14 H4 Z M16.5 9 Q19 12 16.5 15',
-  mute: 'M4 10 H8 L13 6 V18 L8 14 H4 Z M16 9.5 L21 14.5 M21 9.5 L16 14.5',
   lock: 'M8 11 V8 A4 4 0 0 1 16 8 V11 M6.5 11 H17.5 V19.5 H6.5 Z',
   check: 'M5 12.5 L10 17.5 L19 7',
+  gear: 'M10.3 5.1 L10.5 2.2 L13.5 2.2 L13.7 5.1 L15.7 5.9 L17.8 4.0 L20.0 6.2 L18.1 8.3 L18.9 10.3 L21.8 10.5 L21.8 13.5 L18.9 13.7 L18.1 15.7 L20.0 17.8 L17.8 20.0 L15.7 18.1 L13.7 18.9 L13.5 21.8 L10.5 21.8 L10.3 18.9 L8.3 18.1 L6.2 20.0 L4.0 17.8 L5.9 15.7 L5.1 13.7 L2.2 13.5 L2.2 10.5 L5.1 10.3 L5.9 8.3 L4.0 6.2 L6.2 4.0 L8.3 5.9 Z M15.3 12 A3.3 3.3 0 1 0 8.7 12 A3.3 3.3 0 1 0 15.3 12 Z',
 };
 
 /** 글자 대신 쓰는 작은 그림. @param {keyof typeof ICONS} name @returns {SVGSVGElement} */
@@ -73,8 +72,10 @@ export function icon(name) {
   const s = document.createElementNS(SVG, 'svg');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('ico');
   const p = document.createElementNS(SVG, 'path');
-  p.setAttribute('d', ICONS[name]); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
-  p.setAttribute('stroke-width', '3'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+  // 톱니만 속을 채운 모양이고, 다른 것은 굵은 선이다
+  const solid = name === 'gear';
+  p.setAttribute('d', ICONS[name]); p.setAttribute('fill', solid ? 'currentColor' : 'none'); p.setAttribute('fill-rule', 'evenodd'); p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', solid ? '1.5' : '3'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
   s.append(p);
   return s;
 }

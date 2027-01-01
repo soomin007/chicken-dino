@@ -1,15 +1,17 @@
 // @ts-check
-// 처음 뜨는 곳. 그림을 불러오고 지도와 싸움 사이를 오간다.
+// 처음 뜨는 곳. 그림을 불러오고 메인 화면, 이야기, 지도, 싸움 사이를 오간다.
 import { loadAtlas, baseFiles, filesFor, loaded, fetchAll, queue } from './assets.js';
-import { load, save, adopt, store } from './save.js';
-import { openMap } from './mapscreen.js';
+import { load, save, adopt, store, wipe } from './save.js';
+import { openMain, mainFiles } from './mainscreen.js';
+import { openSettings } from './settings.js';
+import { openMap, forgetShop } from './mapscreen.js';
 import { openBattle } from './battlescreen.js';
 import { battleLooks } from './looks.js';
-import { openOpening, openingFiles, coverFiles } from './opening.js';
+import { openOpening, openingFiles, fetchTale } from './opening.js';
 import { STAGES } from './sim/data.js';
 import { TOUCH } from './dom.js';
 import * as sound from './sound.js';
-import { warm } from './warm.js';
+import { warm, warmNext } from './warm.js';
 import { GLYPHS } from './glyphs.js';
 
 const root = /** @type {HTMLElement} */ (document.getElementById('app'));
@@ -48,29 +50,48 @@ function wait(text, part, stuck = false) {
   if (root.firstElementChild !== waitBox || root.childElementCount !== 1) root.replaceChildren(waitBox);
 }
 
-/** @param {boolean} shop */
+/** 메인 화면. 게임을 열면 가장 먼저 뜨고, 지도에서 연 설정으로도 돌아온다 */
+function showMain() {
+  current?.close();
+  const fresh = !save.seen.intro;
+  // 처음 온 사람이 메인 화면을 보는 동안 이야기의 그림과 목소리를 받고, 이어서 효과음을 받는다. 못 받은 것이 있어도 이야기는 시작한다(효과음은 그림을 다 받고 3초까지만 기다린다)
+  const ready = fresh ? fetchAll(openingFiles()).catch(() => {}).then(() => Promise.race([sfx, new Promise((done) => setTimeout(done, 3000))])) : Promise.resolve();
+  // 메인 화면과 이야기를 보는 동안 게임의 나머지 그림을 조용히 받아 둔다 [사용자 2027-01-01]. 하던 사람은 곧 싸우러 갈 테니 그 싸움의 그림부터 받는다
+  if (fresh) fetchTale(); else warmNext();
+  warm();
+  current = openMain(root, {
+    ready,
+    onStart: () => { if (fresh) story(() => showMap(false)); else showMap(false); },
+    // 아직 아무것도 하지 않은 사람에게는 다시 볼 이야기도, 지울 것도 없다
+    onSettings: () => { sound.music('map'); openSettings(root, fresh ? {} : { story: () => story(showMain), reset }); },
+  });
+  // 처음 온 사람에게는 음악을 틀지 않는다. 시작 단추를 누르면 바로 음악이 없는 이야기로 넘어가서, 잠깐 나오다가 끊기기 때문이다
+  sound.music(fresh ? null : 'map');
+}
+
+/** @param {boolean} shop 참이면 닭장을 열어 둔 채로 시작한다 */
 function showMap(shop) {
   current?.close();
-  current = openMap(root, { onFight: fight, onStory: () => story(true), shop });
+  current = openMap(root, { onFight: fight, onSettings: () => openSettings(root, { story: () => story(() => showMap(false)), reset, main: showMain }), shop });
   sound.music('map');
 }
 
-/** 처음 이야기를 들려준다. 끝나면 지도로 간다 @param {boolean} again 지도에서 다시 보는 때. 표지 없이 바로 시작한다 */
-async function story(again) {
+/** 한 것을 모두 지우고 메인 화면으로 돌아간다 */
+function reset() { wipe(); forgetShop(); showMain(); }
+
+/** 이야기를 들려준다 @param {() => void} next 이야기가 끝나거나 건너뛰면 갈 화면 */
+async function story(next) {
   current?.close(); current = null;
   // 이야기에는 음악을 깔지 않는다. 목소리와 효과음만으로 박자를 맞춰 두었다
   sound.music(null);
   const files = openingFiles();
-  if (again && !loaded(files)) {
+  if (!loaded(files)) {
     const text = '이야기책을 펴는 중이에요.';
     wait(text, 0);
-    try { await fetchAll(files, (done, all) => wait(text, done / all)); } catch (e) { wait(FAILED, 0, true); console.error(e); return; }
+    // 못 받은 그림이 있어도 이야기는 시작한다. 그 그림은 그릴 때 다시 받아 본다
+    try { await fetchAll(files, (done, all) => wait(text, done / all)); } catch (e) { console.error(e); }
   }
-  // 처음 온 사람은 표지를 보는 동안 나머지 그림을 받고, 이어서 효과음을 받는다. 못 받은 것이 있어도 이야기는 시작한다(효과음은 그림을 다 받고 3초까지만 기다린다)
-  const ready = fetchAll(files).catch(() => {}).then(() => Promise.race([sfx, new Promise((done) => setTimeout(done, 3000))]));
-  // 이야기를 보는 동안에는 게임의 나머지 그림을 조용히 받아 둔다 [사용자 2027-01-01]
-  warm();
-  current = openOpening(root, () => { save.seen.intro = true; store(); showMap(false); }, { again, ready });
+  current = openOpening(root, () => { save.seen.intro = true; store(); next(); });
 }
 
 /** @param {number} index */
@@ -98,14 +119,14 @@ async function boot(kept) {
   load();
   if (kept && kept.save) adopt(kept.save);
   sound.setMuted(save.mute);
+  sound.setLevel('music', save.vol.music); sound.setLevel('sfx', save.vol.sfx); sound.setLevel('voice', save.vol.voice);
   // 소리는 화면을 처음 누를 때 켜진다. 다른 앱에 갔다 와서 멈춰 있을 때에도 누르면 다시 켜지게, 누를 때마다 부른다
   document.addEventListener('pointerdown', () => sound.start());
   // 화면이 가려지면(다른 탭, 홈 화면, 잠금) 소리를 멈춘다. 배경음악이 뒤에서 혼자 나오지 않게 하려는 것이다
   document.addEventListener('visibilitychange', () => sound.awake(!document.hidden));
-  // 받을 것은 글꼴 두 벌, 그림 자리표, 소품 그림, 그리고 처음 온 사람에게는 이야기의 표지에 드는 그림이다
+  // 받을 것은 글꼴 두 벌, 그림 자리표, 소품 그림, 그리고 메인 화면의 마당과 수탉이다
   let got = 0;
-  const fresh = !save.seen.intro, all = fresh ? 5 : 4;
-  const step = () => { waitBox.style.setProperty('--p', String(Math.min(1, ++got / all))); };
+  const step = () => { waitBox.style.setProperty('--p', String(Math.min(1, ++got / 5))); };
   // 화면이 뜬 뒤에 글자의 모양이 바뀌지 않게, 게임이 쓰는 글자의 글꼴을 그림과 함께 기다린다
   const text = GLYPHS + ' 0123456789.,/+!?()';
   /** @param {string} font */
@@ -114,16 +135,17 @@ async function boot(kept) {
   /** @type {Promise<unknown>|null} */ let first = null;
   try {
     await loadAtlas(); step();
-    if (fresh) first = fetchAll(coverFiles()).then(step, step);
+    first = fetchAll(mainFiles()).then(step, step);
     await fetchAll(baseFiles()); step();
   } catch (e) { wait(FAILED, 0, true); console.error(e); return; }
-  // 글꼴이나 표지의 그림이 아주 늦으면 기다리지 않고 시작한다
+  // 글꼴이나 마당의 그림이 아주 늦으면 기다리지 않고 시작한다
   await Promise.race([Promise.all([fonts, first]), new Promise((done) => setTimeout(done, 3000))]);
   // 효과음은 지금 쓰일 그림 다음에 받는다. 그림을 받느라 화면이 늦어지지 않게 하려는 것이다
   sfx = queue('sfx', () => sound.fetchSfx());
   // 배경음악은 효과음을 다 받은 다음에 지도의 곡, 싸움의 곡 차례로 받는다. 급하게 받는 그림이 있으면 그 뒤로 밀린다
   sfx.then(() => queue('music-map', () => sound.fetchMusic('map'), true)).then(() => queue('music-battle', () => sound.fetchMusic('battle'), true));
-  if (fresh) story(false); else showMap(false);
+  // 확인용: 주소에 ?story=7.2 를 붙이면 메인 화면을 거치지 않고 이야기의 그때를 바로 보여 준다
+  if (new URLSearchParams(location.search).has('story')) story(showMain); else showMain();
 }
 
 // 페이지가 새 판으로 바뀌어 다시 뜰 때, 저장이 막힌 곳에서도 하던 것을 잃지 않게 맡겨 둔다

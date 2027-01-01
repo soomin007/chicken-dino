@@ -1,9 +1,10 @@
 // @ts-check
-// 처음 온 사람에게 들려주는 스물일곱 초쯤의 이야기. 싸움 화면과 같은 점토 그림을 같은 방식으로 놓고 움직인다.
+// 처음 온 사람이 메인 화면에서 시작 단추를 누르면 나오는 스물일곱 초쯤의 이야기. 설정에서 다시 볼 수 있다. 싸움 화면과 같은 점토 그림을 같은 방식으로 놓고 움직인다.
 // 장면은 다섯이다. 볕 좋은 마당, 밤손님, 꼬끼오, 굴 앞, 조상님의 뼈. 끝에는 잠깐 숨을 죽였다가 카메라가 물러나고, 공룡의 울음과 함께 제목이 쿵 떨어진다.
 // 인형은 한 장씩 찍은 것처럼 1초에 열두 번만 움직이고, 카메라는 부드럽게 움직인다.
 import { draw, drawBg, px, filesFor, silhouette, bgOf } from './assets.js';
 import { el, put, button, words } from './dom.js';
+import { save } from './save.js';
 import * as sound from './sound.js';
 
 const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
@@ -33,8 +34,8 @@ const TALE = [
   { at: T.bone + 0.5, text: '그건 닭의 먼 조상님, [공룡의 뼈였답니다!]' },
   { at: T.title + CALM, text: '뼈를 모아 옛 모습을 되찾고, [알을 찾아오세요!]' },
 ];
-/** 훔쳐 갈 알이 놓인 자리 */
-const EGGS = [{ x: 4.5, kind: 'chick' }, { x: 5.25, kind: 'fighter' }, { x: 6.0, kind: 'chick' }];
+/** 훔쳐 갈 알이 놓인 자리. 메인 화면도 같은 자리에 놓는다 */
+export const EGGS = [{ x: 4.5, kind: 'chick' }, { x: 5.25, kind: 'fighter' }, { x: 6.0, kind: 'chick' }];
 /** 족제비 셋. 각각 알 하나를 맡는다. in 은 밤이 된 뒤 들어오는 때, stop 은 멈추는 자리 */
 const THIEVES = [{ in: 0.1, egg: 2, stop: 7.05 }, { in: 0.4, egg: 1, stop: 6.3 }, { in: 0.7, egg: 0, stop: 5.55 }];
 /** 족제비가 나타나는 자리. 가장 넓은 화면에서도 코끝이 보이지 않을 만큼 멀다 */
@@ -70,41 +71,44 @@ const CUES = [
 const VOICE = [[0.5, '1'], [T.night + 0.5, '2'], [T.night + 3.0, '3'], [T.dawn + 2.2, '4'], [T.den + 0.4, '5'], [T.bone, '6a'], [T.bone + 1.75, '6b'], [T.title + CALM + 0.6, '7']]
   .map(([at, name]) => ({ at: /** @type {number} */ (at), url: new URL(`assets/voice/tale-${name}.mp3`, document.baseURI).href }));
 
-/** 표지가 뜨려면 있어야 하는 그림 파일: 마당과 수탉. 병아리와 싸움닭, 그리고 이야기의 나머지 그림은 표지를 보는 동안 받는다(오는 대로 그려진다) @returns {string[]} */
-export function coverFiles() {
-  return [...filesFor(['rooster.0.idle']), ...(bgOf('yard')?.tiles.slice(0, 2) ?? [])];
-}
 /** 이야기에 드는 그림 파일. 첫 판에 쓰는 그림과 거의 같아서, 이야기를 듣고 나면 첫 판이 바로 뜬다 @returns {string[]} */
 export function openingFiles() {
-  // 표지에 서 있는 병아리와 싸움닭(faces)을 먼저 받는다
-  return [...new Set([...coverFiles(), ...filesFor(['chick.0.idle', 'fighter.0.idle']), ...filesFor(['rooster.0.', 'chick.0.', 'fighter.0.', 'weasel.0.', 'rooster.15.idle'], ['yard'])])];
+  // 메인 화면에도 서 있는 병아리와 싸움닭(faces)을 먼저 받는다
+  return [...new Set([...filesFor(['chick.0.idle', 'fighter.0.idle']), ...filesFor(['rooster.0.', 'chick.0.', 'fighter.0.', 'weasel.0.', 'rooster.15.idle'], ['yard'])])];
 }
+/** 이야기의 목소리를 미리 받아 둔다 */
+export function fetchTale() { sound.fetchVoice(VOICE.map((v) => v.url)); }
+/** 설정에서 음성의 크기를 고를 때 들려주는 한마디("The dinosaur.") */
+export function sampleTale() { sound.say(new URL('assets/voice/tale-6b.mp3', document.baseURI).href); }
+
+/** 이야기가 시작할 때 카메라가 보는 곳과 당겨 보는 정도. 메인 화면도 이렇게 본다. 그래서 시작 단추를 누르면 마당이 그대로 이어진다 @type {[number, number]} */
+export const FIRST_SHOT = [6.6, 0.8];
+/** 화면의 크기에 맞춰 마당을 얼마나 크게 볼지. 가로로 17에서 21단위가 보이게 한다. 싸움 화면보다 가까이에서 본다 @param {number} W @param {number} H */
+export function fitYard(W, H) { const s0 = Math.max(W / 21, Math.min(W / 17, H / 9.2)); return { s0, gy: Math.round(H - 2.75 * s0) }; }
+/** 마당 그림의 끝이 화면 안으로 들어오지 않게 카메라를 가둔다 @param {number} cx 보려는 곳 @param {number} s 1단위의 화소 @param {number} W */
+export function keepInYard(cx, s, W) { const b = bgOf('yard'), half = W / (2 * s) + 0.05; return b ? Math.min(b.x0 + b.w / px() - half, Math.max(b.x0 + half, cx)) : cx; }
 
 /**
  * @param {HTMLElement} root
  * @param {() => void} onDone 이야기가 끝났거나 건너뛰었을 때
- * @param {{ again?: boolean, ready?: Promise<unknown> }} [o] again 은 지도에서 다시 보는 때다. 표지 없이 바로 시작한다. ready 는 이야기의 그림을 다 받으면 끝나는 약속이다
  * @returns {{ close: () => void }}
  */
-export function openOpening(root, onDone, o = {}) {
+export function openOpening(root, onDone) {
   const canvas = /** @type {HTMLCanvasElement} */ (el('canvas', 'world'));
   const got = canvas.getContext('2d');
   if (!got) throw new Error('이 브라우저에서는 그림을 그릴 수 없습니다');
   const ctx = got;
   const tale = el('p', 'tale'); tale.setAttribute('role', 'status'); tale.hidden = true;
   const skip = button('ghost small skip', '건너뛰기', () => done());
-  const logo = el('h1', 'logo'); logo.setAttribute('aria-label', '꼬꼬질라');
-  // 표지를 보는 사이에 나머지 그림을 받는다. 아직 덜 왔으면 다 올 때까지 단추를 눌린 채로 둔다
-  const startBtn = button('primary', '이야기 듣기', async () => { sound.start(); sound.play('tap'); sound.readyVoice(VOICE.map((v) => v.url)); startBtn.disabled = true; await o.ready; if (!closed) begin(); });
+  const logo = el('h1', 'logo'); logo.setAttribute('aria-label', '꼬꼬질라'); logo.hidden = true;
   const goBtn = button('primary', '마당으로 나가기', () => { sound.start(); sound.play('tap'); done(); }); goBtn.hidden = true;
-  // 제목은 위에 뜨고, 아래 띠에는 이야기 글의 널과 단추가 놓인다. 표지에는 시작 단추만, 끝에는 마지막 글 옆에 나가는 단추가 온다
-  const row = put(el('div', 'tale-row'), tale, startBtn, goBtn);
+  // 아래 띠에는 이야기 글의 널이 놓인다. 끝에는 위쪽에 제목이 떨어지고, 마지막 글 옆에 나가는 단추가 온다
+  const row = put(el('div', 'tale-row'), tale, goBtn);
   const box = put(el('div', 'opening'), canvas, logo, row, skip);
   root.replaceChildren(box);
 
   let W = 0, H = 0, dpr = 1, s0 = 40, s = 40, gy = 0, k = 1, camX = 5.2;
-  /** @type {'cover'|'play'|'title'} */ let mode = 'cover';
-  let t = 3.0, clock = 0, last = performance.now(), raf = 0, closed = false, cue = 0, spoken = 0, said = -1, shake = 0;
+  let t = 0, clock = 0, last = performance.now(), raf = 0, closed = false, cue = 0, spoken = 0, said = -1, shake = 0;
   /** @type {{ x: number, y: number, vx: number, vy: number, size: number, color: string, t: number, life: number }[]} */ let dust = [];
   /** @type {Set<string>} 한 번만 일어나는 일 가운데 이미 일어난 것 */ const fired = new Set();
   // 확인용: 주소에 ?story=7.2 를 붙이면 이야기의 그때에 멈춰 서고, ?speed=4 를 붙이면 빨리 감는다
@@ -117,9 +121,7 @@ export function openOpening(root, onDone, o = {}) {
     W = canvas.clientWidth; H = canvas.clientHeight;
     if (!W || !H) return;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    // 가로로 17에서 21단위가 보이게 한다. 싸움 화면보다 가까이에서 본다
-    s0 = Math.max(W / 21, Math.min(W / 17, H / 9.2));
-    gy = Math.round(H - 2.75 * s0);
+    ({ s0, gy } = fitYard(W, H));
   }
 
   const sx = (/** @type {number} */ x) => W / 2 + (x - camX) * s;
@@ -146,12 +148,12 @@ export function openOpening(root, onDone, o = {}) {
   /** 흙먼지를 날린다 @param {number} x @param {number} y @param {number} n @param {string} color */
   const puff = (x, y, n, color) => { for (let i = 0; i < n; i++) dust.push({ x: x + (rnd() - 0.5) * 0.7, y: y + rnd() * 0.3, vx: (rnd() - 0.5) * 3.4, vy: 1.2 + rnd() * 2.6, size: 0.14 + rnd() * 0.16, color, t: 0, life: 0.35 + rnd() * 0.25 }); };
   /** 이야기에서 한 번만 일어나는 일 @param {string} id @param {number} at @param {() => void} fn */
-  const once = (id, at, fn) => { if (mode === 'play' && t >= at && !fired.has(id)) { fired.add(id); fn(); } };
+  const once = (id, at, fn) => { if (t >= at && !fired.has(id)) { fired.add(id); fn(); } };
 
   /** 닭 한 마리가 놀라서 폴짝 뛰는 높이. at 은 놀라는 때 @param {number} v @param {number} at */
   const hop = (v, at) => (v >= at && v < at + 0.32 ? Math.sin((Math.PI * (v - at)) / 0.32) * 0.55 : 0);
   /** 공룡이 우는 세기(0에서 1). 제목이 떨어질 때 확 커졌다가 울음이 잦아들면서 줄어든다. 그림자와 땅이 이만큼 떤다 */
-  const roaring = () => { const w = t - T.title; return mode === 'play' && w > 0 ? ease(w / 0.16) * (1 - ease((w - 0.8) / 0.7)) : 0; };
+  const roaring = () => { const w = t - T.title; return w > 0 ? ease(w / 0.16) * (1 - ease((w - 0.8) / 0.7)) : 0; };
 
   /** 닭장 앞마당. 낮, 밤, 새벽이 한자리에서 이어진다 */
   function home() {
@@ -258,10 +260,9 @@ export function openOpening(root, onDone, o = {}) {
     ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
   }
 
-  /** 지금 카메라가 볼 곳과 당겨 보는 정도. 표지에서는 제목이 놓일 하늘이 넓게 보이도록 멀리서 본다 @returns {[number, number]} */
+  /** 지금 카메라가 볼 곳과 당겨 보는 정도. 메인 화면에서 보던 그대로 시작해서 다가간다 @returns {[number, number]} */
   function shot() {
-    if (mode === 'cover') return [6.6, 0.8];
-    if (t < T.night) return [mix(6.6, 6.9, t / T.night), mix(0.8, 1.04, ease(t / 1.1))];
+    if (t < T.night) return [mix(FIRST_SHOT[0], 6.9, t / T.night), mix(FIRST_SHOT[1], 1.04, ease(t / 1.1))];
     if (t < T.dawn) return [mix(6.9, 7.2, (t - T.night) / (T.dawn - T.night)), 1.04];
     if (t < T.den) { const d = t - T.dawn; return [mix(7.2, 9.0, ease((d - 0.3) / 0.9)), mix(1.04, 1.18, ease((d - 0.4) / 0.6))]; }
     if (t < T.bone) { const u = t - T.den; return [mix(27.4, 33.2, ease(u / 2.3)), 1.0]; }
@@ -271,17 +272,10 @@ export function openOpening(root, onDone, o = {}) {
     const sky = b ? (gy * px()) / (s0 * (b.h - b.floor)) : 0;
     return [mix(33.2, 33.9, ease(v / 1.2)) - 0.5 * pull, Math.max(near - 0.18 * pull, Math.min(near, sky))];
   }
-  /** 배경 그림의 끝이 화면 안으로 들어오지 않게 카메라를 가둔다 @returns {[number, number]} */
-  function camera() {
-    const [cx, zoom] = shot(), b = bgOf('yard'); if (!b) return [cx, zoom];
-    const half = W / (2 * s0 * zoom) + 0.05;
-    return [Math.min(b.x0 + b.w / px() - half, Math.max(b.x0 + half, cx)), zoom];
-  }
-
   /** 밤과 새벽의 빛. 흰색이면 낮이다 @returns {[number, number, number]} */
   function light() {
     const night = [78, 98, 168], warm = [255, 212, 168];
-    if (mode === 'cover' || t < T.night || t >= T.den) return [255, 255, 255];
+    if (t < T.night || t >= T.den) return [255, 255, 255];
     if (t < T.dawn) { const p = ease((t - T.night) / 0.6); return [mix(255, night[0], p), mix(255, night[1], p), mix(255, night[2], p)]; }
     const p = (t - T.dawn) / 0.9;
     if (p < 0.5) return [mix(night[0], warm[0], p * 2), mix(night[1], warm[1], p * 2), mix(night[2], warm[2], p * 2)];
@@ -290,13 +284,13 @@ export function openOpening(root, onDone, o = {}) {
 
   function render() {
     if (!W || !H) { resize(); if (!W || !H) return; }
-    const [cx, zoom] = camera(); camX = cx; s = s0 * zoom; k = s / px();
-    const quake = shake + 0.22 * roaring(), jolt = quake > 0 ? Math.sin(clock * 95) * 7 * quake : 0;
+    const [cx, zoom] = shot(); s = s0 * zoom; k = s / px(); camX = keepInYard(cx, s, W);
+    const quake = save.shake ? shake + 0.22 * roaring() : 0, jolt = quake > 0 ? Math.sin(clock * 95) * 7 * quake : 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, jolt * dpr);
     ctx.clearRect(0, -20, W, H + 40);
     drawBg(ctx, 'yard', camX, s, gy, W, H);
     ops = [];
-    if (mode === 'cover' || t < T.den) home(); else den();
+    if (t < T.den) home(); else den();
     ops.sort((a, b) => a.row - b.row);
     for (const op of ops) op.fn();
     // 흙먼지
@@ -308,7 +302,7 @@ export function openOpening(root, onDone, o = {}) {
     const [r, g, b] = light();
     if (r < 254 || g < 254 || b < 254) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgb(${r | 0}, ${g | 0}, ${b | 0})`; ctx.fillRect(0, -20, W, H + 40); ctx.globalCompositeOperation = 'source-over'; }
     // 굴로 자리를 옮길 때는 책장을 넘기듯 잠깐 어두워진다
-    const dip = mode === 'play' ? 1 - Math.abs(t - T.den) / 0.32 : 0;
+    const dip = 1 - Math.abs(t - T.den) / 0.32;
     if (dip > 0) { ctx.fillStyle = INK; ctx.globalAlpha = Math.min(1, dip * 1.25); ctx.fillRect(0, -20, W, H + 40); ctx.globalAlpha = 1; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -320,34 +314,32 @@ export function openOpening(root, onDone, o = {}) {
     shake = Math.max(0, shake - dt * 2.6);
     for (const f of dust) { f.t += dt; f.x += f.vx * dt; f.vy -= 7 * dt; f.y = Math.max(0, f.y + f.vy * dt); }
     dust = dust.filter((f) => f.t < f.life);
-    if (mode === 'play') {
-      if (hold === null) t += dt * speed;
-      while (cue < CUES.length && /** @type {{ at: number, name: string }} */ (CUES[cue]).at <= t) { sound.play(/** @type {{ at: number, name: string }} */ (CUES[cue]).name); cue++; }
-      // 빨리 감아 볼 때는 목소리가 겹치므로 내지 않는다
-      while (spoken < VOICE.length && /** @type {{ at: number, url: string }} */ (VOICE[spoken]).at <= t) { if (speed === 1) sound.say(/** @type {{ at: number, url: string }} */ (VOICE[spoken]).url); spoken++; }
-      let line = -1; TALE.forEach((x, i) => { if (t >= x.at) line = i; });
-      if (line !== said) { said = line; const x = TALE[line]; if (x) { tale.replaceChildren(...words('span', '', x.text).childNodes); tale.hidden = false; tale.classList.remove('fresh'); void tale.offsetWidth; tale.classList.add('fresh'); } }
-      if (t >= T.title && !fired.has('title')) { fired.add('title'); shake = 1.5; showTitle(); }
-      if (t >= T.title + CALM && !fired.has('go')) { fired.add('go'); goBtn.hidden = false; goBtn.classList.add('late'); }
-    }
+    if (hold === null) t += dt * speed;
+    while (cue < CUES.length && /** @type {{ at: number, name: string }} */ (CUES[cue]).at <= t) { sound.play(/** @type {{ at: number, name: string }} */ (CUES[cue]).name); cue++; }
+    // 빨리 감아 볼 때는 목소리가 겹치므로 내지 않는다
+    while (spoken < VOICE.length && /** @type {{ at: number, url: string }} */ (VOICE[spoken]).at <= t) { if (speed === 1) sound.say(/** @type {{ at: number, url: string }} */ (VOICE[spoken]).url); spoken++; }
+    let line = -1; TALE.forEach((x, i) => { if (t >= x.at) line = i; });
+    if (line !== said) { said = line; const x = TALE[line]; if (x) { tale.replaceChildren(...words('span', '', x.text).childNodes); tale.hidden = false; tale.classList.remove('fresh'); void tale.offsetWidth; tale.classList.add('fresh'); } }
+    if (t >= T.title && !fired.has('title')) { fired.add('title'); shake = 1.5; showTitle(); }
+    if (t >= T.title + CALM && !fired.has('go')) { fired.add('go'); goBtn.hidden = false; goBtn.classList.add('late'); }
     render();
     raf = requestAnimationFrame(tick);
   }
 
+  /** 처음으로 되감는다 */
   function begin() {
-    mode = 'play'; t = 0; cue = 0; spoken = 0; said = -1; fired.clear(); dust = []; last = performance.now(); sound.hush();
-    logo.hidden = true; logo.classList.remove('slam'); startBtn.hidden = true; goBtn.hidden = true; goBtn.classList.remove('late'); skip.hidden = false; tale.hidden = true;
+    t = 0; cue = 0; spoken = 0; said = -1; fired.clear(); dust = []; last = performance.now(); sound.hush();
+    logo.hidden = true; logo.classList.remove('slam'); goBtn.hidden = true; goBtn.classList.remove('late'); skip.hidden = false; tale.hidden = true;
   }
   /** 이야기의 끝. 제목이 쿵 떨어진다. 나가는 단추는 울음이 잦아든 뒤에 마지막 자막과 함께 뜬다 */
   function showTitle() { skip.hidden = true; logo.hidden = false; logo.classList.add('slam'); }
   function done() { if (closed) return; close(); onDone(); }
   function close() { closed = true; sound.hush(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('keydown', onKey); }
-  /** 글쇠로도 넘긴다. 엔터와 스페이스는 지금 보이는 단추를 누르고, Esc 는 건너뛴다 @param {KeyboardEvent} e */
+  /** 글쇠로도 넘긴다. 이야기가 끝나면 엔터와 스페이스가 나가는 단추를 누르고, Esc 는 건너뛴다 @param {KeyboardEvent} e */
   function onKey(e) {
     if (e.code === 'Escape') { if (!fired.has('go')) done(); return; }
-    if (e.code !== 'Enter' && e.code !== 'Space') return;
-    const b = mode === 'cover' ? startBtn : fired.has('go') ? goBtn : null;
-    if (b && !b.disabled && document.activeElement !== b && document.activeElement !== skip) { e.preventDefault(); b.click(); }
+    if ((e.code !== 'Enter' && e.code !== 'Space') || e.repeat) return;
+    if (fired.has('go') && document.activeElement !== goBtn) { e.preventDefault(); goBtn.click(); }
   }
 
   window.addEventListener('resize', resize);
@@ -357,11 +349,7 @@ export function openOpening(root, onDone, o = {}) {
     // 멈춰 선 채로 밖에서 때를 옮겨 가며 본다
     const seek = (/** @type {number} */ at) => { begin(); t = at; cue = CUES.length; spoken = VOICE.length; };
     seek(Number(hold) || 0); /** @type {any} */ (window).__story = { seek, T: { day: 0, ...T } };
-  } else {
-    // 표지를 보는 사이에 목소리를 받아 둔다. 다시 보는 때에는 소리가 이미 켜져 있으니 바로 풀어 둔다
-    sound.fetchVoice(VOICE.map((v) => v.url));
-    if (o.again) { sound.readyVoice(VOICE.map((v) => v.url)); begin(); }
-  }
+  } else sound.readyVoice(VOICE.map((v) => v.url));   // 단추를 누르고 온 길이라 소리가 켜져 있다. 목소리를 틀 수 있게 풀어 둔다
   raf = requestAnimationFrame(tick);
   return { close };
 }
