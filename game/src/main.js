@@ -1,6 +1,6 @@
 // @ts-check
 // 처음 뜨는 곳. 그림을 불러오고 지도와 싸움 사이를 오간다.
-import { loadAtlas, baseFiles, filesFor, loaded, fetchAll } from './assets.js';
+import { loadAtlas, baseFiles, filesFor, loaded, fetchAll, queue } from './assets.js';
 import { load, save, adopt, store } from './save.js';
 import { openMap } from './mapscreen.js';
 import { openBattle } from './battlescreen.js';
@@ -19,6 +19,8 @@ const waitText = /** @type {HTMLElement} */ (waitBox.querySelector('p'));
 const FAILED = '그림을 불러오지 못했어요. 페이지를 새로 고쳐 주세요.';
 /** @type {{ close: () => void }|null} */
 let current = null;
+/** 효과음 묶음을 다 받으면 끝난다 @type {Promise<unknown>} */
+let sfx = Promise.resolve();
 
 /**
  * 가로 화면 하나만 쓴다. 폰을 세워 들고 있으면 화면을 옆으로 돌려 그리고, 세로로 긴 컴퓨터 창에서는 가로 상자로 줄여 가운데 둔다.
@@ -61,8 +63,8 @@ async function story(again) {
     wait(text, 0);
     try { await fetchAll(files, (done, all) => wait(text, done / all)); } catch (e) { wait(FAILED, 0, true); console.error(e); return; }
   }
-  // 처음 온 사람은 표지를 보는 동안 나머지 그림을 받는다. 못 받은 그림이 있어도 이야기는 시작한다
-  const ready = fetchAll(files).catch(() => {});
+  // 처음 온 사람은 표지를 보는 동안 나머지 그림을 받고, 이어서 효과음을 받는다. 못 받은 것이 있어도 이야기는 시작한다(효과음은 그림을 다 받고 3초까지만 기다린다)
+  const ready = fetchAll(files).catch(() => {}).then(() => Promise.race([sfx, new Promise((done) => setTimeout(done, 3000))]));
   // 이야기를 보는 동안에는 게임의 나머지 그림을 조용히 받아 둔다 [사용자 2027-01-01]
   warm();
   current = openOpening(root, () => { save.seen.intro = true; store(); showMap(false); }, { again, ready });
@@ -111,6 +113,8 @@ async function boot(kept) {
   } catch (e) { wait(FAILED, 0, true); console.error(e); return; }
   // 글꼴이나 표지의 그림이 아주 늦으면 기다리지 않고 시작한다
   await Promise.race([Promise.all([fonts, first]), new Promise((done) => setTimeout(done, 3000))]);
+  // 효과음은 지금 쓰일 그림 다음에 받는다. 그림을 받느라 화면이 늦어지지 않게 하려는 것이다
+  sfx = queue('sfx', () => sound.fetchSfx());
   if (fresh) story(false); else showMap(false);
 }
 
