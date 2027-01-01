@@ -84,6 +84,9 @@ const rush = async (p, name, times) => {
   if (!(await p.evaluate(() => document.querySelector('.bar-mark')?.classList.contains('spent')))) throw new Error('닭장 막대의 병아리 표시가 그대로 남아 있음');
   await hintHas(p, '뛰쳐나왔어요');
   await p.waitForTimeout(700);
+  // 팻말만 따로 찍어 둔다. 테두리가 끊어져 보이지 않는지 크게 확대해 볼 수 있다
+  const r = await p.evaluate(() => { const q = /** @type {Element} */ (document.querySelector('.hint')).getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; });
+  await p.screenshot({ path: `${OUT}${name}-sign.png`, clip: { x: Math.max(0, r.x - 14), y: Math.max(0, r.y - 20), width: r.w + 28, height: r.h + 44 } });
 };
 
 /** 처음 이야기에서 찍어 볼 때(초) */
@@ -243,6 +246,13 @@ const measure = () => {
     const a = boxes[i], b = boxes[j]; if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (w > 1.5 && h > 1.5) out.push(`겹침: ${name(a.e)} 과 ${name(b.e)} (${Math.round(w)}x${Math.round(h)})`);
+  }
+  // 조각으로 나눠 그리는 부품(border-image)에 transform 이 걸려 있으면 화소 사이에 걸쳐 그려져서, 조각이 만나는 자리로 뒤의 그림이 가는 줄로 샌다. 움직이는 동안은 괜찮다
+  for (const e of document.querySelectorAll('#app *')) {
+    if (!(e instanceof HTMLElement) || e.offsetParent === null || getComputedStyle(e).borderImageSource === 'none') continue;
+    for (let a = /** @type {HTMLElement | null} */ (e); a && a.id !== 'app'; a = a.parentElement) {
+      if (getComputedStyle(a).transform !== 'none' && !a.getAnimations().length) { out.push(`조각 그림에 transform 이 걸림: ${name(e)} (걸린 곳 ${a.className})`); break; }
+    }
   }
   const doc = document.documentElement;
   if (doc.scrollWidth > doc.clientWidth + 1 || doc.scrollHeight > doc.clientHeight + 1) out.push(`페이지가 넘침: ${doc.scrollWidth}x${doc.scrollHeight} > ${doc.clientWidth}x${doc.clientHeight}`);

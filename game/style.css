@@ -165,7 +165,9 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .tile-tag.shut { background: var(--board); padding: 0; }
 .tile-tag .ico { width: 0.95rem; height: 0.95rem; }
 .tile.cant .tile-tag { color: var(--comb-edge); }
-.shop-detail { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.45rem; padding: 0.6rem 0.9rem 0.8rem; background: var(--paper); border: var(--line) solid var(--ink); border-radius: var(--tape); transform: rotate(0.6deg); }
+/* 쪽지는 종이만 살짝 기울이고 글과 단추는 똑바로 둔다. 쪽지를 통째로 기울이면 그 속의 단추가 화소 사이에 걸쳐 그려져, 단추 그림의 조각이 만나는 자리로 종이가 가는 줄로 비친다(known-issues) */
+.shop-detail { position: relative; isolation: isolate; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0.45rem; padding: 0.6rem 0.9rem 0.8rem; border: var(--line) solid transparent; }
+.shop-detail::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--line)); background: var(--paper); border: var(--line) solid var(--ink); border-radius: var(--tape); transform: rotate(0.6deg); }
 .detail-top { display: flex; align-items: center; gap: 0.6rem; }
 .detail-top h3 { font-family: var(--display); font-size: 1.3rem; line-height: 1.15; }
 .detail-text { font-size: 0.95rem; line-height: 1.45; }
@@ -213,12 +215,13 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .lost b { font-family: var(--display); font-weight: 400; font-size: 1.25rem; color: var(--comb-edge); font-variant-numeric: tabular-nums; }
 .lost[hidden] { display: none; }
 .bump { animation: bump 0.3s; }
-/* 안내 팻말: 끈 두 가닥에 매달려 위에서 내려온다. 못과 끈이 있는 가장자리는 그대로 두고 가운데만 늘인다. 칸의 테두리가 곧 널판의 앞면이다 */
-.hint { --px: 0.017rem; position: absolute; z-index: 1; top: calc(4.2rem + var(--safe-t)); left: 50%; box-sizing: border-box; width: max-content; min-width: 14rem; max-width: min(35rem, calc(100% - 17rem));
+/* 안내 팻말: 끈 두 가닥에 매달려 위에서 내려온다. 못과 끈이 있는 가장자리는 그대로 두고 가운데만 늘인다. 칸의 테두리가 곧 널판의 앞면이다.
+   가운데에 놓을 때 transform 으로 옮기지 않는다. 폭의 절반은 화소 사이에 걸치기 쉬운데, 그러면 조각이 만나는 자리로 뒤의 그림이 가는 세로줄로 샌다(known-issues) */
+.hint { --px: 0.017rem; position: absolute; z-index: 1; top: calc(4.2rem + var(--safe-t)); left: 0; right: 0; margin: 0 auto; box-sizing: border-box; width: max-content; min-width: 14rem; max-width: min(35rem, calc(100% - 17rem));
   padding: 0.25rem 0.3rem 0.3rem; font-size: 1.05rem; line-height: 1.45; text-align: center; color: var(--ink); pointer-events: none;
   border-style: solid; border-color: transparent; border-width: 0.3rem 0.9rem;
   border-image: url(assets/ui/sign.webp) 346 190 126 fill / calc(346 * var(--px)) calc(190 * var(--px)) calc(126 * var(--px)) / calc(296 * var(--px)) calc(25 * var(--px)) calc(76 * var(--px)) stretch;
-  filter: drop-shadow(0 0.3rem 0.25rem rgba(12, 6, 2, 0.4)); transform: translateX(-50%); animation: hang 0.55s cubic-bezier(0.3, 1.35, 0.5, 1); }
+  filter: drop-shadow(0 0.3rem 0.25rem rgba(12, 6, 2, 0.4)); animation: hang 0.55s cubic-bezier(0.3, 1.35, 0.5, 1); }
 /* 판의 이름은 그림 위에 크게 적었다가 사라진다 */
 .card { position: absolute; left: 50%; top: 38%; display: grid; gap: 0.25rem; width: max-content; max-width: calc(100% - 4rem); text-align: center; pointer-events: none; transition: opacity 0.4s;
   color: var(--paper); text-shadow: var(--outline); transform: translate(-50%, -50%) rotate(-2deg); }
@@ -259,7 +262,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .mv-l:active, .mv-l.held { background-position: 100% 0; }
 /* 모이통: 모이가 찰수록 지렁이가 한 마리씩 늘어난다(--f 가 0 부터 7). 가진 모이와 담을 수 있는 양은 통 앞에 붙인 쪽지에 적는다 */
 .feed { --f: 0; position: relative; width: 9.2rem; aspect-ratio: 482 / 148; margin-bottom: 0.8rem; background: url(assets/ui/trough.webp) calc(var(--f) * 100% / 7) 0 / 800% 100% no-repeat; }
-.feed-n { position: absolute; left: 50%; top: 56%; min-width: 6.6rem; gap: 0.2rem; align-items: baseline; padding-top: 0.2rem; font-size: 1rem; font-variant-numeric: tabular-nums; transform: translateX(-50%); }
+.feed-n { position: absolute; left: 0; right: 0; top: 56%; width: max-content; min-width: 6.6rem; margin: 0 auto; gap: 0.2rem; align-items: baseline; padding-top: 0.2rem; font-size: 1rem; font-variant-numeric: tabular-nums; }
 .feed-n b { font-family: var(--display); font-weight: 400; font-size: 1.35rem; }
 .feed.full .feed-n b { color: var(--comb-edge); }
 /* 모이통 키우기: 모이통 위에 얹힌 단추. 모이가 모자라면 눌린 흰 단추이고, 모이면 노랗게 올라온다. 빛을 바래게 하지 않아서 어느 때나 글씨가 또렷하다 */
@@ -347,7 +350,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 @keyframes nope { 25% { transform: translateX(-0.25rem); } 75% { transform: translateX(0.25rem); } }
 @keyframes call { 50% { filter: drop-shadow(0 0 0.55rem var(--yolk)) brightness(1.12); } }
 @keyframes hop { 40% { transform: translateX(-52%) translateY(-0.4rem) scale(0.95, 1.07); } }
-@keyframes hang { 0% { transform: translateX(-50%) translateY(-9rem); } }
+@keyframes hang { 0% { transform: translateY(-9rem); } }
 @keyframes bob { 50% { transform: translateY(0.35rem); } }
 @keyframes beat { 0% { visibility: hidden; } 50% { visibility: visible; } }
 @keyframes offbeat { 0% { visibility: visible; } 50% { visibility: hidden; } }

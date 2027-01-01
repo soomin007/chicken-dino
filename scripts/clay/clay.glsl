@@ -54,10 +54,18 @@ uint pcg(uint v){ uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 
 float rnd(){ gSeed = pcg(gSeed); return float(gSeed) / 4294967296.0; }
 
 float hash3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+// 울퉁불퉁함을 만드는 격자점의 값. 화면 부품은 정수로 센다.
+// 소수로 세는 hash3 은 마지막 fract 직전의 값이 정수에 아주 가까운 격자점(예: (-10, 17, 0) 은 7011.999)에서, 양옆 칸이 같은 격자점을 0.999 와 0.0 으로 다르게 읽는다.
+// 그 자리에서 표면이 끊겨 팻말과 널판의 위쪽 가장자리에 4화소짜리 턱이 생겼다(known-issues). 다른 것들은 이미 구운 그림과 같은 모양이 나오게 예전 값을 그대로 쓴다.
+#if KIND == 11
+float lat(vec3 i){ ivec3 q = ivec3(i); return float(pcg(uint(q.x) + pcg(uint(q.y) + pcg(uint(q.z)))) >> 8u) / 16777216.0; }
+#else
+float lat(vec3 i){ return hash3(i); }
+#endif
 float vnoise(vec3 p){
   vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z);
+  return mix(mix(mix(lat(i), lat(i + vec3(1,0,0)), f.x), mix(lat(i + vec3(0,1,0)), lat(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(lat(i + vec3(0,0,1)), lat(i + vec3(1,0,1)), f.x), mix(lat(i + vec3(0,1,1)), lat(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
 
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
