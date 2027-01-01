@@ -345,7 +345,7 @@ function stepBird(s, u, dt) {
   u.st += dt;
   switch (u.state) {
     case 'pop':
-      // 알에서 튀어나오며 곁의 적을 밀쳐 낸다. 다리가 있으면 뛰어올랐다 떨어지며 둘레를 밟는다
+      // 알에서 튀어나오며 곁의 적을 밀쳐 낸다. 다리가 있으면 뛰어올랐다 떨어지며 주변을 밟는다
       if (!u.done && u.st >= (u.form >= 2 ? 0.35 : 0.12)) { u.done = true; if (u.form >= 2) sweep(s, u.x, PARTS.stompReach, PARTS.stompDmg, PARTS.stompPush, 'stomp'); else sweep(s, u.x, PARTS.popReach, PARTS.popDmg, PARTS.popPush, 'pop'); }
       if (u.st >= 0.6) go(u, 'walk');
       return;
@@ -558,7 +558,7 @@ function strike(s, u, dmg, reach, push, raze = dmg) {
   }
 }
 
-/** 둘레의 천적을 한꺼번에 친다 @param {Battle} s @param {number} x @param {number} reach @param {number} dmg @param {number} push @param {string} type */
+/** 주변의 천적을 한꺼번에 친다 @param {Battle} s @param {number} x @param {number} reach @param {number} dmg @param {number} push @param {string} type */
 function sweep(s, x, reach, dmg, push, type) {
   for (const f of s.units) if (f.side === 'them' && !f.gone && Math.abs(f.x - x) <= reach) hurt(s, f, dmg, push);
   s.events.push({ type, x });

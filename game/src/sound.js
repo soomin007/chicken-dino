@@ -4,7 +4,9 @@
 // 그 파일과 자리표는 scripts/sfx.py 가 만든다. 어느 녹음에서 온 소리인지는 docs/효과음-출처.md 에 있다.
 // 목소리는 처음 이야기를 들려주는 줄들이다(say). 효과음과 같은 길로 나가므로 소리를 끄면 함께 꺼진다.
 // 목소리가 나오는 동안에는 효과음만 조금 낮춘다. 큰 소리가 울릴 때 말이 묻히지 않게 하려는 것이다.
+// 배경음악은 화면이 바라는 곡 하나를 끝없이 되풀이해 튼다(music). 곡의 파일과 되풀이 구간은 musicmap.js 에 적혀 있고 scripts/music.py 가 만든다.
 import { SFX_URL, MARK, SFX } from './sfxmap.js';
+import { MUSIC, MUSIC_RATE } from './musicmap.js';
 
 /** @type {AudioContext|null} */
 let ac = null;
@@ -17,7 +19,8 @@ let muted = false;
 const last = {};
 
 export function start() {
-  if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
+  // 다른 앱에 갔다 오면 멈춰 있을 수 있다. 화면을 누를 때마다 불러서 다시 깨운다
+  if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return; }
   try {
     const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
     if (!AC) return;
@@ -27,10 +30,11 @@ export function start() {
     fx = ac.createGain(); fx.connect(out);
     out.connect(comp); comp.connect(ac.destination);
   } catch { ac = null; }
+  retune();
 }
 
 /** @param {boolean} m */
-export function setMuted(m) { muted = m; if (out) out.gain.value = m ? 0 : 0.5; }
+export function setMuted(m) { muted = m; if (out) out.gain.value = m ? 0 : 0.5; retune(); }
 
 /** 화면이 가려지면 소리를 멈춘다 @param {boolean} on */
 export function awake(on) { if (!ac) return; if (on) ac.resume().catch(() => {}); else ac.suspend().catch(() => {}); }
@@ -133,4 +137,84 @@ export function play(name) {
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = bank; src.playbackRate.value = 1 + s[2] * /** @type {number} */ (BEND[n % BEND.length]); g.gain.value = s[1];
   src.connect(g); g.connect(fx); src.start(0, Math.max(0, spot[0] + shift), spot[1]);
+}
+
+// 배경음악. 효과음과 달리 소리를 누르는 장치를 거치지 않고 스피커로 바로 나간다. 큰 효과음이 날 때 음악이 함께 출렁이지 않게 하려는 것이다.
+// 곡은 파일 하나를 통째로 풀어 두고 그 안의 한 구간을 되풀이한다. 파일의 앞뒤에는 구간의 끝과 처음이 0.5초씩 덧대어 있어서,
+// 브라우저가 mp3 를 풀 때 앞에 빈 시간을 조금 붙여도 이음매가 생기지 않는다.
+/** 곡을 끌 때 줄이는 시간, 멈춘 자리에서 이을 때 키우는 시간, 처음부터 틀 때 키우는 시간(초) */
+const FADE_OUT = 0.5, FADE_IN = 0.8, FADE_TOP = 0.1;
+/** 처음부터 틀 때는 구간의 첫 박보다 이만큼 앞에서 시작한다. 소리를 키우는 사이에 첫 박이 묻히지 않는다 */
+const RUN_UP = 0.15;
+/** @type {Record<string, AudioBuffer>} 풀어 둔 곡 */
+const tunes = {};
+/** @type {Record<string, Promise<void>>} 곡을 받아 푸는 일 */
+const tuneJobs = {};
+/** @type {Set<string>} 받지 못한 곡. 그 곡을 다시 바랄 때 한 번 더 받아 본다 */
+const missed = new Set();
+/** @type {string|null} 지금 화면이 바라는 곡 */
+let wish = null;
+/** @type {{ name: string, src: AudioBufferSourceNode, g: GainNode, at: number, from: number, rise: number, vol: number }|null} 지금 나오는 곡 */
+let tune = null;
+/** @type {Record<string, number>} 곡마다 멈춘 자리(구간의 처음에서 몇 초) */
+const left = {};
+
+/** 배경음악 한 곡을 받아서 풀어 둔다. 단추를 누르기 전에도 부를 수 있다. 다 풀리면 바라던 곡을 튼다 @param {string} name @returns {Promise<void>} */
+export function fetchMusic(name) {
+  const m = MUSIC[name]; if (!m) return Promise.resolve();
+  let job = tuneJobs[name];
+  if (!job) {
+    job = tuneJobs[name] = (async () => {
+      try {
+        const r = await fetch(new URL(m.url, document.baseURI).href);
+        if (!r.ok) throw new Error(String(r.status));
+        const data = await r.arrayBuffer();
+        const OC = window.OfflineAudioContext || /** @type {any} */ (window).webkitOfflineAudioContext;
+        // 곡은 길어서 표본 수를 낮춰 푼다(두 곡에 34MB쯤). 낮은 표본 수를 못 쓰는 옛 브라우저에서는 44100으로 푼다
+        /** @type {OfflineAudioContext} */ let oc;
+        try { oc = new OC(2, 1, MUSIC_RATE); } catch { oc = new OC(2, 1, 44100); }
+        tunes[name] = await new Promise((ok, fail) => { const p = oc.decodeAudioData(data, ok, fail); if (p && p.catch) p.catch(fail); });
+        retune();
+      } catch { delete tuneJobs[name]; missed.add(name); }
+    })();
+  }
+  return job;
+}
+
+/**
+ * 배경음악을 바꾼다. null 이면 끈다. 같은 곡이 이미 나오고 있으면 그대로 둔다.
+ * 소리가 아직 켜지지 않았거나 곡을 덜 받았으면 바라는 곡만 적어 두었다가, 준비되는 대로 튼다.
+ * @param {string|null} name
+ */
+export function music(name) {
+  wish = name;
+  if (name && missed.delete(name)) fetchMusic(name);
+  retune();
+}
+
+/** 바라는 곡과 나오는 곡을 맞춘다 */
+function retune() {
+  if (!ac) return;
+  const want = muted ? null : wish, now = ac.currentTime;
+  if (tune && tune.name === want) return;
+  if (tune) {
+    const t = tune, m = MUSIC[t.name];
+    // 키우는 중에 꺼질 수도 있으니 지금의 크기를 계산해서 거기서부터 줄인다
+    const level = t.vol * Math.min(1, (now - t.at) / t.rise);
+    t.g.gain.cancelScheduledValues(now); t.g.gain.setValueAtTime(level, now); t.g.gain.linearRampToValueAtTime(0, now + FADE_OUT);
+    try { t.src.stop(now + FADE_OUT + 0.05); } catch { /* 이미 멈춘 곡 */ }
+    if (m) left[t.name] = (((t.from + now - t.at) % m.len) + m.len) % m.len;
+    tune = null;
+  }
+  if (!want) return;
+  const m = MUSIC[want], b = tunes[want];
+  if (!m || !b) return;
+  // 멈춘 자리에서 잇는 곡은 천천히 키우고, 처음부터 트는 곡은 첫 박의 조금 앞에서 짧게 키운다
+  const kept = m.keep ? left[want] : undefined;
+  const from = kept ?? -RUN_UP, rise = kept === undefined ? FADE_TOP : FADE_IN;
+  const src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = b; src.loop = true; src.loopStart = m.lead; src.loopEnd = m.lead + m.len;
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(m.vol, now + rise);
+  src.connect(g); g.connect(ac.destination); src.start(now, m.lead + from);
+  tune = { name: want, src, g, at: now, from, rise, vol: m.vol };
 }

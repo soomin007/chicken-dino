@@ -3,7 +3,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hex = (s) => [0, 2, 4].map((i) => { const v = parseInt(s.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
-/** 품종. fin 은 다 되돌아갔을 때 저마다 달라지는 점이다. */
+/** 품종. fin 은 다 되돌아갔을 때 각각 달라지는 점이다. */
 export const BREED = {
   // 병아리: 공처럼 둥글고 머리가 크다
   chick: { body: [0.60, 0.55, 0.54], chest: 0.40, neck: 0.36, neckR: [0.38, 0.36], head: 0.44, beak: [0.24, 0.115, 0.10, 0.05], comb: [0.0, 3, 0.0, 0.0], crest: [1.35, 0], eye: [0.125, 0.0, 0.0, 0.092], eyeP: [0.34, 0.26, 0.80], wing: [0.62, -0.06, 0.18, 0.13], fan: [0.34, 0.75], ruff: [0, 0, 11], legL: 0.36, legR: 0.72, spur: 0, feet: 0,

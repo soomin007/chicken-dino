@@ -1,5 +1,5 @@
 // @ts-check
-// 처음 온 사람에게 들려주는 스물네 초쯤의 이야기. 싸움 화면과 같은 점토 그림을 같은 방식으로 놓고 움직인다.
+// 처음 온 사람에게 들려주는 스물일곱 초쯤의 이야기. 싸움 화면과 같은 점토 그림을 같은 방식으로 놓고 움직인다.
 // 장면은 다섯이다. 볕 좋은 마당, 밤손님, 꼬끼오, 굴 앞, 조상님의 뼈. 끝에는 잠깐 숨을 죽였다가 카메라가 물러나고, 공룡의 울음과 함께 제목이 쿵 떨어진다.
 // 인형은 한 장씩 찍은 것처럼 1초에 열두 번만 움직이고, 카메라는 부드럽게 움직인다.
 import { draw, drawBg, px, filesFor, silhouette, bgOf } from './assets.js';
@@ -11,12 +11,18 @@ const CREAM = '#fbf2d8', INK = '#2c1a10', GOLD = '#f5c236';
 /**
  * 끝 장면의 박자 [사용자 2027-01-01: 뼈 장면 뒤에 텀을 더 주고, 줌 아웃한 뒤에 울음과 함께 로고가 떨어지게].
  * 뼈 장면이 시작되고 PULL 초 뒤에 카메라가 PULL_LEN 초 동안 물러나고, 다 물러나면 공룡이 울면서 제목이 떨어진다.
- * "The dinosaur." 가 2.9초쯤에 끝나므로 그 뒤 0.6초는 아무 일도 없이 그림자만 숨을 쉰다. 그때부터 울음까지는 소리도 없다.
- * 울음이 잦아드는 CALM 초 뒤에 마지막 자막과 나가는 단추가 뜨고, 짧은 가락과 제목을 읽는 목소리가 이어진다.
+ * "The dinosaur." 가 2.9초쯤에 끝나므로 그 뒤 0.9초는 아무 일도 없이 그림자만 숨을 쉰다. 그때부터 울음까지는 소리도 없다.
+ * 울음이 잦아드는 CALM 초 뒤에 마지막 자막과 나가는 단추가 뜨고, 제목을 읽는 목소리가 이어진다.
+ * 제목 뒤에 나오던 짧은 가락은 뺐다 [사용자 2027-01-01: 로고 나올 때 도리리링 하는 음은 없는 게 낫다].
  */
-const PULL = 3.5, PULL_LEN = 1.0, CALM = 1.3;
+const PULL = 3.8, PULL_LEN = 1.0, CALM = 1.3;
+/**
+ * 장면의 길이(초): 낮 마당, 밤손님, 꼬끼오, 굴 앞. 장면마다 말이 끝난 뒤 0.3초에서 0.4초를 쉬고 넘어간다.
+ * 전에는 3.6, 4.8, 3.8, 4.6 이어서 말이 끝나자마자 장면이 바뀌거나 말이 다음 장면에 걸쳤다 [사용자 2027-01-01: 오프닝 호흡을 조금만 천천히].
+ */
+const LEN = { day: 4.1, night: 5.5, dawn: 4.4, den: 5.0 };
 /** 장면이 바뀌는 때(초) */
-const T = { night: 3.6, dawn: 8.4, den: 12.2, bone: 16.8, title: 16.8 + PULL + PULL_LEN };
+const T = (() => { const night = LEN.day, dawn = night + LEN.night, den = dawn + LEN.dawn, bone = den + LEN.den; return { night, dawn, den, bone, title: bone + PULL + PULL_LEN }; })();
 /** 들려주는 말. 때가 되면 아래 팻말의 글이 바뀐다 */
 const TALE = [
   { at: 0, text: '옛날 옛날, 볕 좋은 농장 마당에 [수탉네 식구가 살았어요.]' },
@@ -29,7 +35,7 @@ const TALE = [
 ];
 /** 훔쳐 갈 알이 놓인 자리 */
 const EGGS = [{ x: 4.5, kind: 'chick' }, { x: 5.25, kind: 'fighter' }, { x: 6.0, kind: 'chick' }];
-/** 족제비 셋. 저마다 알 하나를 맡는다. in 은 밤이 된 뒤 들어오는 때, stop 은 멈추는 자리 */
+/** 족제비 셋. 각각 알 하나를 맡는다. in 은 밤이 된 뒤 들어오는 때, stop 은 멈추는 자리 */
 const THIEVES = [{ in: 0.1, egg: 2, stop: 7.05 }, { in: 0.4, egg: 1, stop: 6.3 }, { in: 0.7, egg: 0, stop: 5.55 }];
 /** 족제비가 나타나는 자리. 가장 넓은 화면에서도 코끝이 보이지 않을 만큼 멀다 */
 const THIEF_FROM = 19.5, GRAB = 0.3, STEP = 1.6;
@@ -46,22 +52,22 @@ const back = (/** @type {number} */ p) => { const q = Math.min(1, Math.max(0, p)
 const mix = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ p) => a + (b - a) * Math.min(1, Math.max(0, p));
 /** 소리가 나는 때. 이야기의 시간으로 적는다 */
 const CUES = [
-  [0.2, 'cheep'], [0.6, 'peck'], [0.85, 'peck'], [1.2, 'worm'], [1.8, 'peck'], [2.05, 'peck'], [2.4, 'worm'], [3.0, 'cheep'],
+  [0.2, 'cheep'], [0.6, 'peck'], [0.85, 'peck'], [1.2, 'worm'], [1.8, 'peck'], [2.05, 'peck'], [2.4, 'worm'], [3.8, 'cheep'],
   [T.night, 'night'], ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => [T.night + 0.1 + n * 0.3, 'sneak']),
   ...THIEVES.map((w) => [T.night + w.in + tiptoeTime(THIEF_FROM - w.stop), 'grab']),
   [T.night + 3.4, 'stolen'],
   [T.dawn, 'dawn'], [T.dawn + 0.45, 'ouch'], [T.dawn + 1.0, 'crow'], [T.dawn + 2.5, 'cheep'],
   [T.den + 2.62, 'peck'], [T.den + 2.87, 'peck'], [T.den + 3.12, 'peck'], [T.den + 3.37, 'peck'], [T.den + 3.5, 'bone'], [T.den + 4.15, 'tink'],
   [T.bone + 0.75, 'loom'], [T.bone + 0.95, 'cheep'],
-  // 울음은 제목이 떨어지기 시작할 때 터져서 제목이 내려앉는 순간(0.14초 뒤)에 가장 커진다. 짧은 가락은 울음이 잦아든 뒤에 나온다
-  [T.title, 'roar'], [T.title + 0.14, 'slam'], [T.title + CALM + 0.25, 'fanfare'],
+  // 울음은 제목이 떨어지기 시작할 때 터져서 제목이 내려앉는 순간(0.14초 뒤)에 가장 커진다
+  [T.title, 'roar'], [T.title + 0.14, 'slam'],
 ].map(([at, name]) => ({ at: /** @type {number} */ (at), name: /** @type {string} */ (name) })).sort((a, b) => a.at - b.at);
 
 /**
  * 들려주는 목소리(영어). 이야기의 시간으로 적는다. 파일은 한 번에 읽힌 소리를 scripts/voice.mjs 가 줄마다 잘라 넣은 것이다.
- * 넷째 줄은 수탉이 다 울고 난 뒤에 나오고, 여섯째 줄은 둘로 잘라서 그림자가 솟은 뒤에 "The dinosaur." 가 나오게 했다. 제목을 읽는 마지막 줄은 공룡의 울음이 잦아든 뒤에 나온다.
+ * 첫 줄은 마당이 보이고 0.5초 뒤에 나온다. 넷째 줄은 수탉이 다 울고 난 뒤에 나오고, 여섯째 줄은 둘로 잘라서 그림자가 솟은 뒤에 "The dinosaur." 가 나오게 했다. 제목을 읽는 마지막 줄은 공룡의 울음이 잦아든 뒤에 나온다.
  */
-const VOICE = [[0.3, '1'], [T.night + 0.5, '2'], [T.night + 3.0, '3'], [T.dawn + 2.0, '4'], [T.den + 0.4, '5'], [T.bone, '6a'], [T.bone + 1.75, '6b'], [T.title + CALM + 0.6, '7']]
+const VOICE = [[0.5, '1'], [T.night + 0.5, '2'], [T.night + 3.0, '3'], [T.dawn + 2.2, '4'], [T.den + 0.4, '5'], [T.bone, '6a'], [T.bone + 1.75, '6b'], [T.title + CALM + 0.6, '7']]
   .map(([at, name]) => ({ at: /** @type {number} */ (at), url: new URL(`assets/voice/tale-${name}.mp3`, document.baseURI).href }));
 
 /** 표지가 뜨려면 있어야 하는 그림 파일: 마당과 수탉. 병아리와 싸움닭, 그리고 이야기의 나머지 그림은 표지를 보는 동안 받는다(오는 대로 그려진다) @returns {string[]} */
@@ -350,7 +356,7 @@ export function openOpening(root, onDone, o = {}) {
   if (hold !== null) {
     // 멈춰 선 채로 밖에서 때를 옮겨 가며 본다
     const seek = (/** @type {number} */ at) => { begin(); t = at; cue = CUES.length; spoken = VOICE.length; };
-    seek(Number(hold) || 0); /** @type {any} */ (window).__story = { seek };
+    seek(Number(hold) || 0); /** @type {any} */ (window).__story = { seek, T: { day: 0, ...T } };
   } else {
     // 표지를 보는 사이에 목소리를 받아 둔다. 다시 보는 때에는 소리가 이미 켜져 있으니 바로 풀어 둔다
     sound.fetchVoice(VOICE.map((v) => v.url));

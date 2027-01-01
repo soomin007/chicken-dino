@@ -60,16 +60,19 @@ function image(name, now) {
 }
 
 /**
- * 그림이 아닌 것(효과음 묶음)을 조용히 받는 줄의 맨 앞에 세워 둔다. 세우기만 하고, 차례는 다음에 그림을 받기 시작할 때 온다.
+ * 그림이 아닌 것(효과음 묶음, 배경음악)을 조용히 받는 줄의 맨 앞에 세워 둔다. 세우기만 하고, 차례는 다음에 그림을 받기 시작할 때 온다.
  * 급하게 받는 그림과, 이 뒤에 먼저 받기로 한 그림(prefetch 의 soon)이 이것보다 앞선다. 그림을 받느라 화면이 늦어지지 않게 하려는 것이다.
- * @param {string} name 줄에서 쓸 이름 @param {() => Promise<unknown>} get 받는 일 @returns {Promise<unknown>} 다 받으면(또는 받지 못하면) 끝난다
+ * @param {string} name 줄에서 쓸 이름 @param {() => Promise<unknown>} get 받는 일
+ * @param {boolean} [now] 세우면서 바로 차례를 살핀다. 급하게 받는 그림이 없고 자리가 비어 있으면 곧바로 받기 시작한다
+ * @returns {Promise<unknown>} 다 받으면(또는 받지 못하면) 끝난다
  */
-export function queue(name, get) {
+export function queue(name, get, now = false) {
   let j = jobs.get(name);
   if (!j) {
     /** @type {() => void} */ let go = () => {};
     const p = new Promise((ok) => { go = () => { get().then(ok, ok); }; });
     j = { p: /** @type {any} */ (p), go, on: false }; jobs.set(name, j); line.unshift(name);
+    if (now) pump();
   }
   return j.p;
 }

@@ -1,5 +1,5 @@
 // 느린 인터넷을 흉내 내어, 첫 화면과 첫 싸움이 뜨기까지 걸리는 시간과 받은 양을 잰다.   node scripts/loadtime.mjs
-// 그림을 묶는 방법이나 불러오는 차례를 바꿨으면 바꾸기 전과 뒤에 한 번씩 돌려서 견준다.
+// 그림을 묶는 방법이나 불러오는 차례를 바꿨으면 바꾸기 전과 뒤에 한 번씩 돌려서 비교한다.
 import { chromium } from 'playwright';
 import { serve } from './serve.mjs';
 
@@ -28,10 +28,15 @@ for (const c of CASES) {
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   await cdp.send('Network.emulateNetworkConditions', NET);
-  let bytes = 0, files = 0;
-  cdp.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength; files++; });
+  let bytes = 0, files = 0, open = 0, tGo = 0;
+  /** @type {Map<string, string>} 받고 있는 배경음악 */ const tunes = new Map();
+  /** @type {string[]} 배경음악을 다 받은 때 */ const tuneAt = [];
+  cdp.on('Network.requestWillBeSent', (e) => { open++; const m = /assets\/music\/(\w+)\.mp3/.exec(e.request.url); if (m) tunes.set(e.requestId, /** @type {string} */ (m[1])); });
+  cdp.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength; files++; open--; const n = tunes.get(e.requestId); if (n) tuneAt.push(`${n} ${sec(Date.now() - tGo)}`); });
+  cdp.on('Network.loadingFailed', () => { open--; });
   const got = () => `${files}개 ${Math.round(bytes / 1024)}KB`;
   if (c.save) await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(c.save)]);
+  tGo = Date.now();
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'commit' });   // 다 받을 때까지 기다리지 않고, 화면이 뜨는 때를 잰다
   await page.waitForSelector('.map, .opening', { timeout: 180000 });
   const tMap = await page.evaluate(() => performance.now()), atMap = got();
@@ -43,11 +48,11 @@ for (const c of CASES) {
   await page.click('.go');
   await page.waitForSelector('.battle', { timeout: 180000 });
   const tFight = Date.now() - t1, atFight = got();
-  // 조용히 미리 받는 그림까지 다 받은 때. 2초 동안 새로 받는 것이 없으면 다 받은 것으로 본다
+  // 조용히 미리 받는 그림과 배경음악까지 다 받은 때. 받고 있는 것이 없고 2초 동안 새로 받은 것도 없으면 다 받은 것으로 본다
   let seen = -1, still = 0;
-  while (still < 4) { await page.waitForTimeout(500); if (files === seen) still++; else { seen = files; still = 0; } }
+  while (still < 4) { await page.waitForTimeout(500); if (files === seen && open <= 0) still++; else { seen = files; still = 0; } }
   const tAll = await page.evaluate(() => performance.now()) - 2000;
-  console.log(`${c.label}: 첫 화면까지 ${sec(tMap)} (${atMap}), 싸움이 뜨기까지 ${sec(tFight)} (${atFight}), 다 받으면 ${got()}, 들어온 지 ${sec(tAll)} 뒤`);
+  console.log(`${c.label}: 첫 화면까지 ${sec(tMap)} (${atMap}), 싸움이 뜨기까지 ${sec(tFight)} (${atFight}), 다 받으면 ${got()}, 들어온 지 ${sec(tAll)} 뒤. 배경음악을 다 받은 때: ${tuneAt.join(', ') || '받지 않음'}`);
   await ctx.close();
 }
 await browser.close(); server.close();

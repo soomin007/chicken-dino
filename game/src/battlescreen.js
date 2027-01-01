@@ -327,6 +327,7 @@ export async function openBattle(root, index, onDone) {
 
   function close() {
     mode = 'closed'; cancelAnimationFrame(raf); for (const t of timers) clearTimeout(t);
+    sound.music(null);
     window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp);
     window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onHide);
   }
@@ -361,6 +362,8 @@ export async function openBattle(root, index, onDone) {
     // 싸움이 끝나면 단추와 막대를 치워 싸움터가 무대가 되게 한다
     screen.classList.add('over'); overFrom = view.cam();
     const won = b.over === 'win';
+    // 싸움이 끝나면 음악을 줄인다. 이긴 가락과 진 소리가 또렷하게 들린다
+    sound.music(null);
     sound.play(won ? 'win' : 'lose');
     let gain = 0, first = false;
     if (won) { first = !save.wins[stage.id]; gain = bonesFor(stage, b.lost, first); save.wins[stage.id] = true; save.bones += gain; store(); }
@@ -397,6 +400,8 @@ export async function openBattle(root, index, onDone) {
     showSheet('저런, 닭장이 무너졌어요', [words('p', 'note', tip)], acts, 'sad');
   }
 
+  // 싸움의 곡은 판의 이름이 뜰 때 처음부터 나온다
+  sound.music('battle');
   raf = requestAnimationFrame(tick);
   return { close };
 }

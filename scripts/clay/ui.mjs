@@ -10,8 +10,8 @@ const U = 1 / 72, M = 0.34, want = process.argv.slice(2);
 const WOOD = ['b9834f', '4a3424', 'd8c9a0'], PAINT = ['f3e8cb', '6b4a2e', 'd9c79c'], YOLK = ['f6c634', 'd98f1e'], COMB = ['dc4a32', '9a2414'], MILK = ['f4ead0', 'c9b68a'], LEAF = ['8dbb4c', '4f7f2a'], FOE = ['e2603f', '8f2a14'];
 const two = (v, o) => [0, 1].map((press) => ui(v, { ...o, press }));
 /** 세워 놓고 올려다보며 굽는 부품. sheet 는 여러 장을 한 그림에 나란히 두고, split 은 장마다 따로 둔다(가장자리를 남기고 가운데만 늘여 쓰는 것들).
-    ol 은 묶을 때 둘레에 두르는 먹빛 테의 굵기(구운 그림의 화소)다. 칸마다 다르면 배열로 적는다.
-    rings 는 테를 여러 겹으로 두를 때 안쪽부터 [굵기, 색]을 적는다. trim 은 둘레의 빈 곳을 그만큼만 남기고 잘라 낸다. unit 은 1화소의 크기(작을수록 크게 굽는다) */
+    ol 은 묶을 때 가장자리에 두르는 먹빛 테의 굵기(구운 그림의 화소)다. 칸마다 다르면 배열로 적는다.
+    rings 는 테를 여러 겹으로 두를 때 안쪽부터 [굵기, 색]을 적는다. trim 은 가장자리의 빈 곳을 그만큼만 남기고 잘라 낸다. unit 은 1화소의 크기(작을수록 크게 굽는다) */
 const parts = {
   'btn-comb': { mode: 'sheet', ol: 8, w: 1.5, h: 1.5, cells: two(0, { w: 1.5, colors: COMB }) },
   'btn-yolk': { mode: 'sheet', ol: 8, w: 1.5, h: 1.5, cells: two(0, { w: 1.5, colors: YOLK }) },

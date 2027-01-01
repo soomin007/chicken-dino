@@ -89,7 +89,6 @@ SOUNDS = {
     'loom': dict(gap=1, vol=0.38, takes=[[L(47, 0.678, 0.78, fi=0.1, fo=0.25), L(49, 20.573, 1.1, fi=0.2, fo=0.4, gain=-3)]]),
     'roar': dict(gap=1, vol=1.0, loud=-11, takes=[[L(48, 3.755, 1.5, fi=0.002, fo=0.5), L(47, 1.856, 1.75, fi=0.03, fo=0.5, gain=-2)]]),
     'slam': dict(gap=1, vol=0.9, loud=-11, takes=[[L(56, 2.223, 0.62, fi=0.001, fo=0.3)]]),
-    'fanfare': dict(gap=1, vol=0.45, takes=[[bell(0.5, 0.25), bell(DO, 0.25, at=0.1), bell(MI, 0.25, at=0.2), bell(SOL, 0.25, at=0.3), bell(DO2, 1.2, at=0.4)]]),
 }
 
 SOURCES = {}

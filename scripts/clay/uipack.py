@@ -1,6 +1,6 @@
 # 구운 화면 부품(out/ui/*.png)을 게임이 쓰는 webp 로 옮긴다.    python scripts/clay/uipack.py
 # sheet 는 그림 한 장 그대로 옮기고, split 은 칸마다 잘라 이름 뒤에 번호를 붙인다(한 칸뿐이면 번호 없이).
-# 부품마다 둘레에 먹빛 테를 두른다(meta 의 ol 이 굵기). 어느 그림 위에 놓여도 부품의 모양이 도드라지게 하려는 것이다.
+# 부품마다 가장자리에 먹빛 테를 두른다(meta 의 ol 이 굵기). 어느 그림 위에 놓여도 부품의 모양이 도드라지게 하려는 것이다.
 # 제목처럼 테를 여러 겹으로 두르는 것은 meta 의 rings 에 안쪽부터 [굵기, 색]이 적혀 있다.
 import os, json
 import numpy as np
@@ -49,7 +49,7 @@ for name, m in sorted(meta.items()):
         whole = Image.new('RGBA', im.size)
         for i, c in enumerate(cells): whole.paste(c, (i * w, 0))
         if m.get('trim'):
-            # 둘레의 빈 곳을 잘라 낸다. 화면에서 그림의 크기를 잡기 쉽다
+            # 가장자리의 빈 곳을 잘라 낸다. 화면에서 그림의 크기를 잡기 쉽다
             l, t, r, b = whole.getbbox(); p = m['trim']; whole = whole.crop((max(0, l - p), max(0, t - p), min(whole.width, r + p), min(whole.height, b + p)))
         put(whole, name); continue
     for i, c in enumerate(cells): put(c, f'{name}-{i}')

@@ -52,11 +52,14 @@ function wait(text, part, stuck = false) {
 function showMap(shop) {
   current?.close();
   current = openMap(root, { onFight: fight, onStory: () => story(true), shop });
+  sound.music('map');
 }
 
 /** 처음 이야기를 들려준다. 끝나면 지도로 간다 @param {boolean} again 지도에서 다시 보는 때. 표지 없이 바로 시작한다 */
 async function story(again) {
   current?.close(); current = null;
+  // 이야기에는 음악을 깔지 않는다. 목소리와 효과음만으로 박자를 맞춰 두었다
+  sound.music(null);
   const files = openingFiles();
   if (again && !loaded(files)) {
     const text = '이야기책을 펴는 중이에요.';
@@ -95,7 +98,10 @@ async function boot(kept) {
   load();
   if (kept && kept.save) adopt(kept.save);
   sound.setMuted(save.mute);
-  document.addEventListener('pointerdown', () => sound.start(), { once: true });
+  // 소리는 화면을 처음 누를 때 켜진다. 다른 앱에 갔다 와서 멈춰 있을 때에도 누르면 다시 켜지게, 누를 때마다 부른다
+  document.addEventListener('pointerdown', () => sound.start());
+  // 화면이 가려지면(다른 탭, 홈 화면, 잠금) 소리를 멈춘다. 배경음악이 뒤에서 혼자 나오지 않게 하려는 것이다
+  document.addEventListener('visibilitychange', () => sound.awake(!document.hidden));
   // 받을 것은 글꼴 두 벌, 그림 자리표, 소품 그림, 그리고 처음 온 사람에게는 이야기의 표지에 드는 그림이다
   let got = 0;
   const fresh = !save.seen.intro, all = fresh ? 5 : 4;
@@ -115,6 +121,8 @@ async function boot(kept) {
   await Promise.race([Promise.all([fonts, first]), new Promise((done) => setTimeout(done, 3000))]);
   // 효과음은 지금 쓰일 그림 다음에 받는다. 그림을 받느라 화면이 늦어지지 않게 하려는 것이다
   sfx = queue('sfx', () => sound.fetchSfx());
+  // 배경음악은 효과음을 다 받은 다음에 지도의 곡, 싸움의 곡 차례로 받는다. 급하게 받는 그림이 있으면 그 뒤로 밀린다
+  sfx.then(() => queue('music-map', () => sound.fetchMusic('map'), true)).then(() => queue('music-battle', () => sound.fetchMusic('battle'), true));
   if (fresh) story(false); else showMap(false);
 }
 

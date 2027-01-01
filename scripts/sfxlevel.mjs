@@ -51,7 +51,7 @@ const rows = await page.evaluate(async ({ names, module }) => {
     for (let i = 0; i < takes; i++) { marks.push({ name, at: ctx.currentTime, len }); sound.play(name); await sleep(len); }
   }
   await sleep(0.3);
-  // 받아 둔 소리 조각을 저마다 제 시간에 놓는다(조각이 빠진 곳은 비워 둔다)
+  // 받아 둔 소리 조각을 각각 제 시간에 놓는다(조각이 빠진 곳은 비워 둔다)
   const chunks = /** @type {[number, Float32Array][]} */ (w.__chunks), sr = ctx.sampleRate, t0 = /** @type {[number, Float32Array]} */ (chunks[0])[0];
   const x = new Float32Array(Math.round((/** @type {[number, Float32Array]} */ (chunks[chunks.length - 1])[0] - t0) * sr) + 4096);
   for (const [t, d] of chunks) x.set(d, Math.round((t - t0) * sr));

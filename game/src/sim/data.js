@@ -37,7 +37,7 @@ export const HEN = { lay: 8, keep: 5, most: 3 };
 /** 꼬리와 다리가 하는 일 */
 export const PARTS = {
   spinReach: 1.9, spinDmg: 4, spinPush: 0.6,      // 싸움닭의 꼬리: 찬 뒤에 돌면서 곁의 적까지 친다
-  stompReach: 2.1, stompDmg: 10, stompPush: 1.3,   // 다리: 알에서 뛰어올랐다 떨어지며 둘레를 밟는다
+  stompReach: 2.1, stompDmg: 10, stompPush: 1.3,   // 다리: 알에서 뛰어올랐다 떨어지며 주변을 밟는다
   popReach: 1.5, popDmg: 4, popPush: 1.2,          // 알에서 튀어나올 때 곁의 적을 밀쳐 낸다
   legSpeed: 1.25,                                  // 다리: 걸음이 빨라진다
   rollSpeed: 2.6, rollStop: 1.4,                   // 암탉의 꼬리: 낳은 알을 수탉 곁으로 굴려 보낸다
