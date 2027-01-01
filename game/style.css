@@ -65,19 +65,21 @@ canvas { display: block; }
 button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button:focus-visible { outline: 0.2rem solid var(--yolk); outline-offset: 0.18rem; }
 /* 단추는 닭과 같은 점토로 구운 그림이다(scripts/clay/ui.mjs). 앞면 아래로 두께가 보이고, 누르면 눌린 그림으로 바뀐다.
-   긴 단추는 양 끝의 둥근 머리를 그대로 두고 가운데만 늘인다. --bh 가 단추의 키다 */
+   긴 단추는 양 끝의 둥근 머리를 그대로 두고 가운데만 늘인다. --bh 가 단추의 키다.
+   글씨가 놓이는 안쪽 면은 키의 42%이고 그 한가운데는 위에서 41.4%에 있다(눌린 그림은 47.4%). 아래 여백은 글씨를 그 한가운데에 맞추는 값이다.
+   안쪽 면이 글씨 키의 한 배 반쯤 되게 키를 잡는다 [사용자 2027-01-01: 세로 높이가 너무 작아서 글씨가 위에 붙어버린 느낌] */
 .primary, .ghost {
-  --bh: 3.3rem; --up: url(assets/ui/go-milk-0.webp); --down: url(assets/ui/go-milk-1.webp);
+  --bh: 3.8rem; --up: url(assets/ui/go-milk-0.webp); --down: url(assets/ui/go-milk-1.webp);
   position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; height: var(--bh); min-width: calc(var(--bh) * 1.7);
-  padding: 0 0.2rem calc(var(--bh) * 0.22); font-size: 1.08rem; line-height: 1; white-space: nowrap; color: var(--ink); background: none;
-  border-style: solid; border-color: transparent; border-width: 0 calc(var(--bh) * 0.448); border-image: var(--up) 0 100 fill / 1 / 0 stretch;
+  padding: 0 0.2rem calc(var(--bh) * 0.172); font-size: 1.08rem; line-height: 1; white-space: nowrap; color: var(--ink); background: none;
+  border-style: solid; border-color: transparent; border-width: 0 calc(var(--bh) * 0.376); border-image: var(--up) 0 100 fill / 1 / 0 stretch;
   filter: drop-shadow(0 0.18rem 0.12rem rgba(20, 10, 4, 0.35));
 }
-.primary:active, .ghost:active { border-image-source: var(--down); padding-bottom: calc(var(--bh) * 0.06); }
+.primary:active, .ghost:active { border-image-source: var(--down); padding-bottom: calc(var(--bh) * 0.052); }
 .primary { --up: url(assets/ui/go-comb-0.webp); --down: url(assets/ui/go-comb-1.webp); color: var(--paper); text-shadow: var(--outline); }
 .gold, .buy.sure { --up: url(assets/ui/go-yolk-0.webp); --down: url(assets/ui/go-yolk-1.webp); color: var(--ink); text-shadow: none; }
-.primary:disabled { --up: url(assets/ui/go-milk-1.webp); --down: url(assets/ui/go-milk-1.webp); padding-bottom: calc(var(--bh) * 0.06); color: var(--ink-soft); text-shadow: none; cursor: default; filter: grayscale(0.5) brightness(0.86); }
-.small { --bh: 2.6rem; font-size: 0.86rem; }
+.primary:disabled { --up: url(assets/ui/go-milk-1.webp); --down: url(assets/ui/go-milk-1.webp); padding-bottom: calc(var(--bh) * 0.052); color: var(--ink-soft); text-shadow: none; cursor: default; filter: grayscale(0.5) brightness(0.86); }
+.small { --bh: 3rem; font-size: 0.86rem; }
 /* 둥근 단추. 그림 한 장에 멀쩡한 것과 눌린 것이 나란히 있다 */
 .icon-btn { position: relative; flex: none; width: 3.1rem; aspect-ratio: 265 / 295; padding: 0 0 0.57rem; display: grid; place-items: center; color: var(--ink); border: 0;
   background: url(assets/ui/btn-milk.webp) 0 0 / 200% 100% no-repeat; filter: drop-shadow(0 0.18rem 0.12rem rgba(20, 10, 4, 0.35)); }
@@ -118,7 +120,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .chip.won { background: var(--leaf); }
 .chip.foe { background: #f4b9a5; }
 .brief p { font-size: 0.86rem; line-height: 1.35; }
-.go { font-size: 1.3rem; min-height: 3.3rem; padding: 0.55rem 1.5rem 0.65rem; }
+.go { --bh: 4.3rem; font-size: 1.3rem; padding-left: 1.5rem; padding-right: 1.5rem; }
 
 /* 겹쳐 뜨는 팻말: 닭장, 처음 이야기, 멈춤, 결과. 뒤의 그림이 비쳐 보이게 덮는다 */
 .sheet { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 0.7rem calc(0.8rem + var(--safe-r)) 0.9rem calc(0.8rem + var(--safe-l)); overflow: auto; background: rgba(24, 14, 9, 0.6); }
@@ -257,11 +259,11 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .feed-n b { font-family: var(--display); font-weight: 400; font-size: 1.35rem; }
 .feed.full .feed-n b { color: var(--comb-edge); }
 /* 모이통 키우기: 모이통 위에 얹힌 단추. 모이가 모자라면 눌린 흰 단추이고, 모이면 노랗게 올라온다. 빛을 바래게 하지 않아서 어느 때나 글씨가 또렷하다 */
-.grow { --bh: 2.9rem; position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 0.3rem; width: 9.2rem; height: var(--bh); margin-bottom: 0.1rem; padding: 0 0 calc(var(--bh) * 0.06);
-  font-size: 1rem; line-height: 1; white-space: nowrap; color: var(--ink-soft); background: none; border-style: solid; border-color: transparent; border-width: 0 calc(var(--bh) * 0.448);
+.grow { --bh: 3.3rem; position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 0.3rem; width: 9.2rem; height: var(--bh); margin-bottom: 0.1rem; padding: 0 0 calc(var(--bh) * 0.052);
+  font-size: 1rem; line-height: 1; white-space: nowrap; color: var(--ink-soft); background: none; border-style: solid; border-color: transparent; border-width: 0 calc(var(--bh) * 0.376);
   border-image: url(assets/ui/go-milk-1.webp) 0 100 fill / 1 / 0 stretch; touch-action: none; }
-.grow.ready { color: var(--ink); border-image-source: url(assets/ui/go-yolk-0.webp); padding-bottom: calc(var(--bh) * 0.22); animation: pop 0.22s; }
-.grow.ready:active { border-image-source: url(assets/ui/go-yolk-1.webp); padding-bottom: calc(var(--bh) * 0.06); }
+.grow.ready { color: var(--ink); border-image-source: url(assets/ui/go-yolk-0.webp); padding-bottom: calc(var(--bh) * 0.172); animation: pop 0.22s; }
+.grow.ready:active { border-image-source: url(assets/ui/go-yolk-1.webp); padding-bottom: calc(var(--bh) * 0.052); }
 .grow-name { margin-left: -0.5rem; }
 .grow-cost { display: flex; align-items: center; margin-right: -0.5rem; font-family: var(--display); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .grow:not(.ready) .grow-cost { color: #8c1d10; }
@@ -320,7 +322,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .opening { position: relative; height: 100%; overflow: hidden; background: var(--soil); }
 .tale-row { position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(0.6rem + var(--safe-b)); box-sizing: border-box; display: flex; justify-content: center; align-items: center; gap: 0.9rem;
   padding-left: calc(1rem + var(--safe-l)); padding-right: calc(1rem + var(--safe-r)); pointer-events: none; }
-.tale-row button { --bh: 3.7rem; flex: none; min-width: 11rem; font-size: 1.25rem; pointer-events: auto; }
+.tale-row button { --bh: 4.3rem; flex: none; min-width: 11rem; font-size: 1.25rem; pointer-events: auto; }
 /* 널판의 두께(1.6rem)가 칸 아래로 드리우므로 그만큼 띄운다 */
 .tale { --px: 0.0245rem; box-sizing: border-box; min-width: 0; max-width: 42rem; margin-bottom: 1.5rem; padding: 0.25rem 0.9rem 0.4rem; font-size: 1.32rem; line-height: 1.35; text-align: center; color: var(--ink);
   border-style: solid; border-color: transparent; border-width: 0.6rem 0.8rem;
@@ -328,7 +330,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
   filter: drop-shadow(0 0.4rem 0.3rem rgba(12, 6, 2, 0.45)); }
 .tale.fresh { animation: fresh 0.26s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .tale-row .late { animation: drop 0.3s 0.55s backwards; }
-.skip { --bh: 2.9rem; position: absolute; z-index: 3; top: calc(0.6rem + var(--safe-t)); right: calc(0.9rem + var(--safe-r)); font-size: 1rem; }
+.skip { --bh: 3.3rem; position: absolute; z-index: 3; top: calc(0.6rem + var(--safe-t)); right: calc(0.9rem + var(--safe-r)); font-size: 1rem; }
 .logo { position: absolute; z-index: 2; left: 0; right: 0; top: calc(0.5rem + var(--safe-t)); width: min(27rem, 56%); aspect-ratio: 1147 / 356; margin: 0 auto;
   background: url(assets/ui/logo.webp) center / contain no-repeat; filter: drop-shadow(0 0.5rem 0.35rem rgba(12, 6, 2, 0.45)); transform: rotate(-2deg); }
 .logo.slam { animation: slam 0.5s cubic-bezier(0.3, 1.4, 0.5, 1); }
