@@ -3,7 +3,7 @@
 import { el, button, pressButton, put, words, icon, TOUCH } from './dom.js';
 import { createView } from './battleview.js';
 import { createBattle, step, canSend, growCost, canGrow } from './sim/battle.js';
-import { TICK, BREEDS, BREED_ORDER, FOES, STAGES, bonesFor } from './sim/data.js';
+import { TICK, BREEDS, BREED_ORDER, FOES, STAGES, RUSH, bonesFor } from './sim/data.js';
 import { save, store } from './save.js';
 import { fetchAll, filesFor, thumb, UI_BATTLE } from './assets.js';
 import { roosterMask, battleLooks, ownerOf, coopLook } from './looks.js';
@@ -16,7 +16,7 @@ import * as sound from './sound.js';
  */
 
 /** 처음 겪는 일을 그 자리에서 알려 주는 문구. [대괄호]로 싼 묶음은 줄이 바뀔 때 끊기지 않는다 */
-const flags = { grab: false, down: false, peck: false };
+const flags = { grab: false, down: false, peck: false, rush: false };
 /** @type {Record<string, Hint[]>} */
 const HINTS = {
   yard: [
@@ -55,6 +55,7 @@ const HINTS = {
 };
 /** 어느 판에서든 그 일을 처음 겪을 때 알려 주는 문구. 모이통 키우기는 모이통이 처음 가득 찼거나 모이가 넉넉히 남을 때, 닭은 그 닭을 처음 보낼 때 알린다 @type {Hint[]} */
 const ANY_HINTS = [
+  { id: 'l-rush', text: '닭장이 절반이나 부서지자 [자고 있던 병아리들이] [깜짝 놀라 뛰쳐나왔어요!] [곁의 천적들이] [우당탕 나가떨어졌지만,] [이런 일은] [싸움마다 딱 한 번뿐이랍니다.]', when: () => flags.rush, ttl: 10 },
   { id: 'l-grow', text: TOUCH ? '모이가 넉넉히 모였네요! 모이통 위의 [키우기 단추를 누르면] 모이통이 커지고 [저절로 차는 모이도] 늘어난답니다.' : '모이가 넉넉히 모였네요! [G를 누르면] 모이통이 커지고 [저절로 차는 모이도] 늘어난답니다.', when: (b) => b.bin === 0 && (b.feed >= b.cap - 1 || (b.t > 40 && b.feed >= 60)), done: (b) => b.bin > 0, ttl: 12 },
   { id: 'u-giant', text: '큰 닭은 느릿느릿 걷지만 [맞아도 밀려나지 않아요.] 구렁이도 큰 닭은 [감지 못한답니다.]', when: (b) => b.units.some((u) => u.kind === 'giant'), ttl: 9 },
   { id: 'u-polish', text: '폴리시는 깃털이 눈을 가려서 잘 놀라요. 맞거나 수탉이 울면 [앞으로 냅다 내달려서] 지나가는 천적을 [모조리 들이받는답니다.]', when: (b) => b.units.some((u) => u.kind === 'polish'), ttl: 11 },
@@ -76,14 +77,14 @@ export async function openBattle(root, index, onDone) {
   await fetchAll([...filesFor(battleLooks(stage, save.owned), [stage.scene]), ...UI_BATTLE]);
   save.runs++; store();
   const b = createBattle(stage, save.owned, save.runs * 7919 + index * 31 + 1);
-  // 확인용: 주소에 ?bot=full 을 붙이면 프로그램이 대신 싸우고, ?speed=4 를 붙이면 빨리 감는다. ?look=fox 를 붙이면 화면이 맨 앞의 여우를 따라간다(front 는 아무 천적이나)
+  // 확인용: 주소에 ?bot=full 을 붙이면 프로그램이 대신 싸우고, ?speed=4 를 붙이면 빨리 감는다. ?look=fox 를 붙이면 화면이 맨 앞의 여우를 따라간다(front 는 아무 천적이나, coop 은 닭장 앞)
   const query = new URLSearchParams(location.search), speed = Math.max(1, Number(query.get('speed')) || 1);
   /** @type {((s: Battle) => import('./sim/battle.js').Input)|null} */ let bot = null;
   if (query.get('bot')) { const m = await import('./sim/bot.js'); bot = m.makeBot(m.POLICIES[/** @type {keyof typeof m.POLICIES} */ (query.get('bot'))] ?? m.POLICIES.full); }
   // 확인용 손잡이. 프로그램이 대신 싸울 때만 밖에서 쓸 수 있다: 규칙을 멈추고, 화면이 따라갈 개체(번호)나 천적의 종류를 정한다
-  const dbg = { b, freeze: false, look: /** @type {string|number|null} */ (query.get('look')) };
+  const dbg = { b, freeze: false, look: /** @type {string|number|null} */ (query.get('look')), speed };
   if (bot) /** @type {any} */ (window).__dbg = dbg;
-  flags.grab = flags.down = flags.peck = false;
+  flags.grab = flags.down = flags.peck = flags.rush = false;
 
   // 화면을 짠다
   const world = /** @type {HTMLCanvasElement} */ (el('canvas', 'world'));
@@ -93,6 +94,10 @@ export async function openBattle(root, index, onDone) {
   const bar = (cls, name, art, i = 0) => ({ box: put(el('div', 'bar ' + cls), thumb(art, i, 54), put(el('div', 'bar-body'), el('span', 'bar-name', name), put(el('div', 'bar-track'), put(el('div', 'bar-win'), el('i'))))) });
   const owner = ownerOf(stage);
   const ours = bar('ours', '닭장', 'coop.it', coopLook(save.owned)), theirs = bar('theirs', owner + ' 굴', stage.scene === 'yard' ? 'den.it' : 'denIn.it');
+  // 닭장 막대의 절반 자리에 병아리가 앉아 있다. 막대가 거기까지 닳으면 병아리들이 쏟아져 나오고, 그 뒤로는 자리가 빈다
+  const rushMark = put(el('i', 'bar-mark'), thumb(`chick.${b.mods.form.chick}.idle`, 0, 24));
+  rushMark.style.setProperty('--at', String(RUSH.at));
+  ours.box.querySelector('.bar-track')?.append(rushMark);
   const pauseBtn = pressButton('icon-btn', () => pause());
   pauseBtn.append(icon('pause')); pauseBtn.setAttribute('aria-label', '잠깐 멈추기');
   const lostN = el('b', '', '0');
@@ -205,6 +210,8 @@ export async function openBattle(root, index, onDone) {
     view.onEvent(ev, b);
     switch (ev.type) {
       case 'send': sound.play('send'); break;
+      case 'rush': flags.rush = true; sound.play('rush'); ours.box.classList.remove('bump'); void ours.box.offsetWidth; ours.box.classList.add('bump'); break;
+      case 'out': sound.play('cheep'); break;
       case 'hit': sound.play(ev.kind && ev.kind in FOES ? (ev.n === 1 ? 'tink' : 'peck') : 'bite'); break;
       case 'swipe': sound.play('swipe'); break;
       case 'whip': sound.play('whip'); break;
@@ -254,6 +261,7 @@ export async function openBattle(root, index, onDone) {
   function syncHud() {
     sync('coop', Math.max(0, b.coop.hp / b.coop.max).toFixed(3), (v) => { ours.box.style.setProperty('--v', v); });
     sync('den', Math.max(0, b.den.hp / b.den.max).toFixed(3), (v) => { theirs.box.style.setProperty('--v', v); });
+    sync('rush', b.rush.used ? '1' : '', (v) => rushMark.classList.toggle('spent', !!v));
     sync('feed', String(Math.floor(b.feed)), (v) => { feedN.textContent = v; });
     sync('cap', String(b.cap), (v) => { feedCap.textContent = ' / ' + v; });
     sync('ff', String(Math.round(Math.min(1, b.feed / b.cap) * 7)), (v) => { feed.style.setProperty('--f', v); });
@@ -295,7 +303,7 @@ export async function openBattle(root, index, onDone) {
       view.setFocus(b.den.x - 3 + (b.rooster.x + 2 - (b.den.x - 3)) * e);
       if (introT >= 2.5) { mode = 'play'; view.setFocus(null); card.classList.add('gone'); }
     } else if (mode === 'play') {
-      if (!dbg.freeze) acc += dt * speed;
+      if (!dbg.freeze) acc += dt * dbg.speed;
       while (acc >= TICK) {
         view.snap(b);
         step(b, bot ? bot(b) : readInput());
@@ -305,7 +313,8 @@ export async function openBattle(root, index, onDone) {
         if (b.over) { finish(); break; }
       }
       tickHints(dt);
-      if (dbg.look) { let fx = b.den.x; for (const u of b.units) if (!u.gone && (u.id === dbg.look || (u.side === 'them' && (dbg.look === 'front' || u.kind === dbg.look)))) fx = Math.min(fx, u.x); view.setFocus(fx - 1); }
+      if (dbg.look === 'coop') view.setFocus(b.coop.x + 7);
+      else if (dbg.look) { let fx = b.den.x; for (const u of b.units) if (!u.gone && (u.id === dbg.look || (u.side === 'them' && (dbg.look === 'front' || u.kind === dbg.look)))) fx = Math.min(fx, u.x); view.setFocus(fx - 1); }
     }
     if (mode === 'over') {
       // 무너지는 쪽이 보이게 화면을 그쪽으로 옮긴다. 수탉이 멀리 있었으면 닭장이나 굴이 꺼지는 것도 못 보고 끝난다

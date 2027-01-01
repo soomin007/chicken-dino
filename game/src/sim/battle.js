@@ -206,6 +206,8 @@ function rush(s, dt) {
   const r = s.rush;
   if (!r.used && s.coop.hp > 0 && s.coop.hp <= s.coop.max * RUSH.at) {
     r.used = true; r.left = RUSH.chicks; r.gap = 0;
+    // 화면이 이 순간에 쓰러진 천적을 날려 보낼 수 있게, 맞는 일보다 먼저 알린다
+    s.events.push({ type: 'rush', x: s.coop.x, n: RUSH.chicks });
     // 문이 벌컥 열리며 닭장 곁의 천적이 모두 나가떨어진다. 무거운 오소리도 똑같이 밀려난다. 굴 앞을 떠나지 않는 우두머리는 여기까지 오지 않는다
     for (const f of s.units) {
       if (f.side !== 'them' || f.gone || f.x - s.coop.x > RUSH.reach) continue;
@@ -213,7 +215,6 @@ function rush(s, dt) {
       hurt(s, f, RUSH.dmg, w > 0 ? RUSH.push / w : 0);
       if (!f.gone && f.state === 'reel') f.daze = RUSH.daze;
     }
-    s.events.push({ type: 'rush', x: s.coop.x, n: RUSH.chicks });
   }
   if (r.left <= 0) return;
   r.gap -= dt;

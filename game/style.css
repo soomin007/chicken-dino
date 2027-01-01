@@ -195,6 +195,10 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .theirs .thumb { margin: 0 0 0 -1.25rem; }
 .theirs .bar-name { left: auto; right: 1.6rem; }
 .theirs .bar-win i { background-image: url(assets/ui/bar-2.webp); transform: translateX(calc((1 - var(--v)) * 88.6%)); }
+/* 닭장 막대의 절반 자리에 병아리가 앉아 있다. 막대가 거기까지 닳으면 병아리들이 쏟아져 나오고, 병아리는 폴짝 뛰어 자리를 비운다 */
+.bar-mark { position: absolute; z-index: 1; left: calc(5.7% + 88.6% * var(--at, 0.5)); top: 22%; height: 35.2%; width: 0; }
+.bar .bar-mark .thumb { position: absolute; left: 0; bottom: -0.12rem; margin: 0 0 0 -0.81rem; transition: transform 0.4s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.25s 0.15s; }
+.bar .bar-mark.spent .thumb { transform: translate(1.1rem, -0.9rem) rotate(22deg); opacity: 0; }
 .mini { width: 100%; height: 2rem; margin-top: 0.6rem; }
 /* 글씨 쪽지: 밝게 칠한 널 한 장. 못이 박힌 양 끝은 그대로 두고 가운데만 늘인다. 칸의 테두리가 곧 널의 앞면이다.
    빼앗긴 알, 닭의 수, 모이의 양처럼 싸우는 동안 읽어야 하는 글은 모두 여기에 적는다 */
@@ -267,7 +271,8 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .grow-name { margin-left: -0.5rem; }
 .grow-cost { display: flex; align-items: center; margin-right: -0.5rem; font-family: var(--display); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .grow:not(.ready) .grow-cost { color: #8c1d10; }
-.grow .key { position: static; margin-right: -0.4rem; color: var(--ink-soft); text-shadow: none; }
+/* 값의 숫자와 글쇠 이름이 맞닿지 않게 사이를 둔다. 값에 준 오른쪽 당김(-0.5rem)이 글쇠 이름을 숫자 위로 끌어온다 */
+.grow .key { position: static; margin: 0 -0.4rem 0 0.55rem; color: var(--ink-soft); text-shadow: none; }
 /* 아래 가운데: 닭 딱지. 닭마다 제 자리가 있어(--n 이 자리 번호) 닭이 늘어도 자리가 바뀌지 않고, 아직 없는 닭의 자리는 비어 있다.
    딱지 위쪽의 하늘빛 창에 닭이 보이고, 아래쪽 띠에 값을 먹빛으로 크게 적는다.
    창을 하늘빛으로 칠한 것은 닭들의 빛깔(노랑, 주황, 붉은 갈색, 흰색, 검정) 어느 것과도 겹치지 않기 때문이다. --u 는 구운 그림의 한 화소 */

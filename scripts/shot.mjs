@@ -13,7 +13,7 @@ const PORT = 4873, KEY = 'chicken-dino-demo-1';
 const SIZES = { phone: [390, 844], wide: [844, 390], small: [667, 375], tiny: [568, 320], desk: [1440, 900], tall: [800, 900] };
 const TOUCH = { phone: true, wide: true, small: true, tiny: true, desk: false, tall: false };
 const seenAll = { intro: true, 'y-move': true, 'y-send': true, 'y-goal': true, 'y-peck': true, 'y-full': true, 'm-egg': true, 'm-crow': true, 'm-steal': true, 'm-rest': true, 'm-down': true, 'w-fat': true,
-  'w-badger': true, 'w-eat': true, 's-coil': true, 's-gulp': true, 's-held': true, 'l-grow': true, 'f-bite': true, 'f-egg': true, 'b-many': true, 'h-boss': true, 'u-giant': true, 'u-polish': true };
+  'w-badger': true, 'w-eat': true, 's-coil': true, 's-gulp': true, 's-held': true, 'l-grow': true, 'f-bite': true, 'f-egg': true, 'b-many': true, 'h-boss': true, 'u-giant': true, 'u-polish': true, 'l-rush': true };
 /** 깊은 굴까지 간 사람의 저장. 이긴 굴의 수와 가진 것을 준다 @param {number} n @param {string[]} owned @param {object} [more] */
 const far = (n, owned, more = {}) => ({ wins: Object.fromEntries(['yard', 'mouth', 'worms', 'snake', 'long', 'fox', 'badger', 'home'].slice(0, n).map((k) => [k, true])), owned: Object.fromEntries(owned.map((k) => [k, true])), seen: seenAll, ...more });
 const KIT = ['chickTail', 'fighterTail', 'hen', 'run', 'giant', 'giantTail'], ALL = [...KIT, 'henTail', 'crowFar', 'dig', 'crowSoon', 'bin', 'trickle', 'sturdy', 'gate', 'polish', 'polishTail'];
@@ -59,6 +59,31 @@ const states = async (p, list, timeout = 45000) => {
     await p.screenshot({ path: `${OUT}st-${name}.png` });
     await p.evaluate(() => { const d = /** @type {any} */ (window).__dbg; d.freeze = false; d.look = null; });
   }
+};
+
+/**
+ * 병아리들이 쏟아져 나오는 순간을 찍는다. 아무것도 하지 않는 프로그램을 세워 두고, 족제비 다섯 마리가 나오면 닭장 앞에 데려다 놓은 뒤 닭장의 체력을 절반으로 낮춘다.
+ * @param {import('playwright').Page} p @param {string} name @param {number[]} times 장치가 켜진 뒤 찍을 때(밀리초). 마지막 한 장은 안내 팻말이 내려온 뒤 장면의 이름으로 찍힌다
+ */
+const rush = async (p, name, times) => {
+  await p.click('.go'); await p.waitForSelector('.battle');
+  await p.waitForFunction(() => { const d = /** @type {any} */ (window).__dbg; return !!d && d.b.units.filter((/** @type {any} */ u) => u.side === 'them' && !u.gone).length >= 5; }, null, { timeout: 60000, polling: 16 });
+  await p.evaluate(() => {
+    // 화면은 수탉을 따라가므로, 닭장 앞을 비추게 해서 닭장이 보이게 한다
+    const d = /** @type {any} */ (window).__dbg, b = d.b; d.speed = 1; d.look = 'coop';
+    b.units.filter((/** @type {any} */ u) => u.side === 'them' && !u.gone).forEach((/** @type {any} */ u, /** @type {number} */ i) => { u.x = b.coop.x + 3.4 + i * 1.1; });
+    b.coop.hp = b.coop.max * 0.56;
+  });
+  await p.waitForTimeout(350);
+  await p.screenshot({ path: `${OUT}${name}-before.jpg`, type: 'jpeg', quality: 82 });
+  await p.evaluate(() => { const b = /** @type {any} */ (window).__dbg.b; b.coop.hp = b.coop.max * 0.5; });
+  await p.waitForFunction(() => /** @type {any} */ (window).__dbg.b.rush.used, null, { timeout: 5000, polling: 16 });
+  const t0 = Date.now();
+  // 때를 놓치지 않게 빨리 찍히는 jpg 로 찍는다
+  for (const ms of times) { await p.waitForTimeout(Math.max(0, ms - (Date.now() - t0))); await p.screenshot({ path: `${OUT}${name}-${ms}.jpg`, type: 'jpeg', quality: 82 }); }
+  if (!(await p.evaluate(() => document.querySelector('.bar-mark')?.classList.contains('spent')))) throw new Error('닭장 막대의 병아리 표시가 그대로 남아 있음');
+  await hintHas(p, '뛰쳐나왔어요');
+  await p.waitForTimeout(700);
 };
 
 /** 처음 이야기에서 찍어 볼 때(초) */
@@ -184,6 +209,10 @@ const SCENES = [
   { name: 'pause-tiny', size: 'tiny', save: { seen: seenAll }, run: async (p) => { await fight(p, 2900); await p.locator('.hud .icon-btn').tap(); await p.waitForSelector('.battle .panel'); await p.waitForTimeout(700); } },
   // 보낼 수 있는 닭의 딱지는 서 있는 그림 두 장을 번갈아 보인다. 멈춘 그림으로는 알 수 없으니 여러 번 재서 바뀌는지 본다
   { name: 'beat-wide', size: 'wide', save: { seen: seenAll }, run: async (p) => { await fight(p, 2900); await p.waitForSelector('.bird.ready .beat', { state: 'attached', timeout: 8000 }); const seen = new Set(); for (let i = 0; i < 8; i++) { const v = await p.evaluate(() => { const e = document.querySelector('.bird.ready .beat'); return e ? getComputedStyle(e).visibility : 'none'; }); if (!seen.has(v)) await p.locator('.slots').screenshot({ path: `${OUT}beat-wide-${v}.png` }); seen.add(v); await p.waitForTimeout(130); } if (seen.size < 2) throw new Error('보낼 수 있는 닭의 딱지가 꿈틀거리지 않습니다: ' + [...seen].join(',')); } },
+  // 닭장이 절반 부서져 병아리들이 쏟아져 나오는 순간
+  { name: 'rush-wide', size: 'wide', save: { wins: { yard: true }, seen: { ...seenAll, 'l-rush': false } }, query: '?bot=neither&speed=6', run: (p) => rush(p, 'rush-wide', [40, 200, 400, 700, 1100, 1600]) },
+  { name: 'rush-tiny', size: 'tiny', save: far(3, ['chickTail'], { seen: { ...seenAll, 'l-rush': false } }), query: '?bot=neither&speed=6', run: (p) => rush(p, 'rush-tiny', [450, 1200]) },
+  { name: 'rush-desk', size: 'desk', save: far(5, KIT, { seen: { ...seenAll, 'l-rush': false } }), query: '?bot=neither&speed=6', run: (p) => rush(p, 'rush-desk', [450]) },
   // 아무것도 하지 않는 프로그램을 세워 져 본다
   { name: 'lose-wide', size: 'wide', save: { wins: { yard: true }, seen: seenAll }, query: '?bot=neither&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle .sheet:not([hidden])', { timeout: 90000 }); await p.waitForTimeout(900); } },
   { name: 'lose-dust-wide', size: 'wide', save: { wins: { yard: true }, seen: seenAll }, query: '?bot=neither&speed=8', run: async (p) => { await p.click('.go'); await p.waitForSelector('.battle.over', { timeout: 90000 }); const t0 = Date.now(); for (const ms of [150, 500, 900, 1400, 1900]) { await p.waitForTimeout(Math.max(0, ms - (Date.now() - t0))); await p.screenshot({ path: `${OUT}lose-dust-wide-${ms}.png` }); } } },
@@ -195,7 +224,7 @@ const SCENES = [
 
 /** 화면에 보이는 글씨 상자들이 서로 겹치거나 게임 상자 밖으로 나갔는지 잰다 */
 const measure = () => {
-  const sel = '.tale, .skip, .logo, .tale-row .primary, .bar, .mini, .hud .icon-btn, .lost, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .turn, .brief, .go, .result-title, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
+  const sel = '.tale, .skip, .logo, .tale-row .primary, .bar, .mini, .hud .icon-btn, .lost, .heads, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .map-head .small, .title h1, .sub, .turn, .brief, .go, .result-title, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
   const sheetOpen = !!document.querySelector('.sheet:not([hidden])');
   /** @type {{ e: Element, r: DOMRect }[]} */
   const boxes = [];

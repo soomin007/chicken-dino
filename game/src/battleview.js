@@ -2,7 +2,7 @@
 // 싸움을 그린다. 규칙(sim)의 상태를 읽기만 하고 바꾸지 않는다.
 import { draw, drawBg, px, count, frame } from './assets.js';
 import { scale } from './dom.js';
-import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R, REEL, WEASEL, SNAKE } from './sim/data.js';
+import { BREEDS, FOES, ROOSTER, PARTS, PATCH_R, REEL, WEASEL, SNAKE, RUSH } from './sim/data.js';
 
 /**
  * @typedef {import('./sim/battle.js').Battle} Battle
@@ -36,12 +36,13 @@ export function createView(canvas, mini) {
   const ctx = got, mctx = gotMini;
   let W = 0, H = 0, dpr = 1, s = 40, gy = 0, k = 1, ui = 1;
   let camX = 0, lead = 0, clock = 0, shake = 0, mask = 0, coop = 0;
-  let coopHit = -9, denHit = -9, roosterHit = -9, downFrom = 0, endT = -1, prevRooster = 0, lastDirt = 0;
+  let coopHit = -9, denHit = -9, roosterHit = -9, rushAt = -9, downFrom = 0, endT = -1, prevRooster = 0, lastDirt = 0;
   /** @type {number|null} 가운데에 둘 자리. 판을 시작할 때 굴에서 닭장까지 훑어 보일 때 쓴다 */
   let focus = null;
   /** @type {Map<number, number>} */ const prev = new Map();
   /** @type {Map<number, number>} */ const squash = new Map();
   /** @type {Map<number, number>} */ const born = new Map();
+  /** @type {Map<number, number>} 닭장에서 쏟아져 나온 병아리가 문턱을 뛰어넘기 시작한 때 */ const leapt = new Map();
   /** @type {Map<number, number>} 천적이 "끄떡없지!" 하고 마지막으로 말한 때 */ const said = new Map();
   /** @type {Fx[]} */ let fx = [];
   /** @type {Rubble[]} */ let rubble = [];
@@ -121,6 +122,9 @@ export function createView(canvas, mini) {
     switch (ev.type) {
       case 'send': if (ev.id) born.set(ev.id, clock); puff(ev.x - 0.6, 0.1, 3, '#efe3c6', 0.16); break;
       case 'spawn': if (ev.id) born.set(ev.id, clock); break;
+      // 닭장 문이 벌컥 열린다: 닭장이 통째로 들썩이고, 문 앞에 먼지가 일고, 밀어내는 힘이 닿는 데까지 땅을 따라 퍼진다
+      case 'rush': rushAt = clock; shake = Math.max(shake, 0.32); cloud(b.coop.x + 2.4, 0.3, 7, 1.05, 5.5); fx.push({ type: 'wave', x: b.coop.x, y: 0, r: RUSH.reach, t: 0, life: 0.5 }); break;
+      case 'out': if (ev.id) { born.set(ev.id, clock); leapt.set(ev.id, clock); } puff(ev.x - 0.5, 0.1, 3, '#efe3c6', 0.16); break;
       case 'hit': {
         if (ev.id) squash.set(ev.id, clock);
         const foe = foeOf(ev.kind);
@@ -136,6 +140,8 @@ export function createView(canvas, mini) {
         puff(ev.x, 0.3, big ? 16 : 6, foe ? DUST[foe] : '#f3dc9c', big ? 0.4 : 0.22);
         if (foe && ev.n) num(ev.x, 1.4, '+' + ev.n, 'worm');
         if (big) shake = 0.4;
+        // 병아리들이 쏟아져 나오는 순간에 쓰러진 천적은 그 자리에서 사라지지 않고 굴 쪽으로 빙글빙글 날아간다
+        if (foe && !big && clock === rushAt && count(`${foe}.0.hurt`)) fx.push({ type: 'flung', x: ev.x, y: 0.3, vx: 8 + rnd() * 6, vy: 6.5 + rnd() * 3.5, kind: foe, t: 0, life: 0.8 });
         break;
       }
       case 'flee': puff(ev.x, 0.3, 4, '#f3dc9c'); break;
@@ -235,6 +241,9 @@ export function createView(canvas, mini) {
         case 'flee': name = base + 'walk'; i = (-x / stride) * 10; flip = true; break;
         default: name = base + 'idle'; i = clock * 2 + u.id;
       }
+      // 닭장에서 쏟아져 나온 병아리는 문턱을 폴짝 뛰어넘는다
+      const lp = clock - (leapt.get(u.id) ?? -9);
+      if (lp < 0.42) dy += Math.sin((Math.PI * lp) / 0.42) * 1.1;
       if (b.over === 'win') dy += Math.abs(Math.sin(clock * 9 + u.id)) * 0.4;
       dx -= 0.25;
     } else {
@@ -361,6 +370,9 @@ export function createView(canvas, mini) {
         ctx.beginPath(); ctx.ellipse(X, gy - 0.9 * s, rx, rx * 0.3, 0, a0, a0 + Math.PI * 0.8); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'butt'; break;
       }
       case 'shell': draw(ctx, `egg.${f.kind}.shell`, 0, X, gy + 0.15 * s, k * 1.3, { alpha: p > 0.6 ? (1 - p) / 0.4 : 1 }); break;
+      case 'flung':
+        f.x += (f.vx ?? 0) * dt; f.vy = (f.vy ?? 0) - 17 * dt; f.y = Math.max(0.1, f.y + f.vy * dt);
+        draw(ctx, `${f.kind}.0.hurt`, 0, sx(f.x), gy - f.y * s + 0.5 * s, k, { rot: f.t * 11 + 0.0001, lift: 0.5 * px(), alpha: p > 0.7 ? (1 - p) / 0.3 : 1 }); break;
       case 'bone':
         f.x += (f.vx ?? 0) * dt; f.vy = (f.vy ?? 0) - 16 * dt; f.y = Math.max(0.2, f.y + f.vy * dt);
         draw(ctx, 'bone.it', 0, sx(f.x), gy - f.y * s, k * 0.8, { rot: f.t * 9 + 0.0001, lift: 30, alpha: p > 0.8 ? (1 - p) / 0.2 : 1 }); break;
@@ -455,7 +467,9 @@ export function createView(canvas, mini) {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, gy + 0.55 * s); ctx.clip();
     const cs = clock - coopHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - coopHit) / 0.2) : 0;
     // 닭장은 다 꺼지지 않고 반쯤 묻힌 채 기울어 남는다. 무엇이 무너졌는지 보여야 한다
-    draw(ctx, 'coop.it', coop, sx(b.coop.x) + cs + Math.sin(clock * 60) * sinkC * (1 - sinkC) * 9, gy + 0.1 * s + sinkC * 0.9 * s, k, { rot: -sinkC * 0.24 - 0.0001, lift: 0 });
+    // 병아리들이 쏟아져 나올 때는 닭장이 통째로 들썩인다
+    const rs = clock - rushAt, burst = rs < 0.7 ? 1 - rs / 0.7 : 0;
+    draw(ctx, 'coop.it', coop, sx(b.coop.x) + cs + Math.sin(clock * 52) * burst * 6 + Math.sin(clock * 60) * sinkC * (1 - sinkC) * 9, gy + 0.1 * s - Math.abs(Math.sin(rs * 15)) * burst * 0.22 * s + sinkC * 0.9 * s, k, { rot: Math.sin(clock * 38) * burst * 0.045 - sinkC * 0.24 - 0.0001, lift: 0 });
     const ds = clock - denHit < 0.2 ? Math.sin(clock * 70) * 3 * (1 - (clock - denHit) / 0.2) : 0;
     draw(ctx, b.stage.scene === 'yard' ? 'den.it' : 'denIn.it', 0, sx(b.den.x) + ds + Math.sin(clock * 60) * sinkD * 4, gy + 0.1 * s + sinkD * 5 * s, k);
     ctx.restore();
