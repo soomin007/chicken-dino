@@ -1,6 +1,6 @@
 // @ts-check
 // 싸움 규칙. 화면 없이 돌아가고, 씨앗과 입력이 같으면 늘 같은 결과가 나온다.
-import { TICK, BREEDS, FOES, WEASEL, BADGER, SNAKE, FOX, BOSS, BIN, HEN, PARTS, ROOSTER, PATCH, PATCH_R, COOP_R, DEN_R, REEL, modsOf } from './data.js';
+import { TICK, BREEDS, FOES, WEASEL, BADGER, SNAKE, FOX, BOSS, BIN, HEN, PARTS, ROOSTER, PATCH, PATCH_R, COOP_R, DEN_R, REEL, RUSH, modsOf } from './data.js';
 import { rng } from './rng.js';
 
 /**
@@ -87,6 +87,7 @@ import { rng } from './rng.js';
  * @property {Patch[]} patches
  * @property {Record<Breed, number>} waits
  * @property {{ i: number, loopT: number, loops: number, rally: number, queue: FoeKind[], gap: number }} wave
+ * @property {{ used: boolean, left: number, gap: number }} rush   닭장에서 쏟아져 나오기: 이미 썼는가, 아직 나올 병아리, 다음 병아리가 나올 때까지
  * @property {Happening[]} events   화면과 소리가 읽어 가는 일들. 읽은 쪽이 비운다
  */
 
@@ -105,6 +106,7 @@ export function createBattle(stage, owned, seed = 1) {
     patches: stage.patches.map((p) => ({ x: p.x, kind: p.kind, left: PATCH[p.kind].cap, regT: 0, ...PATCH[p.kind] })),
     waits: { chick: 0, fighter: 0, hen: 0, giant: 0, polish: 0 },
     wave: { i: 0, loopT: 0, loops: 0, rally: 0, queue: [], gap: 0 },
+    rush: { used: false, left: 0, gap: 0 },
     events: [],
   };
 }
@@ -121,6 +123,7 @@ export function step(s, input) {
   waves(s, dt);
   stepRooster(s, input, dt);
   for (const u of s.units) { if (u.gone) continue; if (u.side === 'us') stepBird(s, u, dt); else stepFoe(s, u, dt); }
+  rush(s, dt);
   for (const e of s.eggs) stepEgg(s, e, dt);
   for (const p of s.patches) { if (p.left >= p.cap) continue; p.regT += dt; if (p.regT >= p.regrow) { p.regT = 0; p.left++; } }
   if (s.units.some((u) => u.gone)) s.units = s.units.filter((u) => !u.gone);
@@ -193,6 +196,32 @@ function waves(s, dt) {
     s.events.push({ type: 'spawn', x: u.x, id: u.id, kind });
     w.gap = FOES[kind].gap[0] + s.rand() * FOES[kind].gap[1];
   }
+}
+
+/**
+ * 닭장이 절반 넘게 부서지면 자고 있던 병아리들이 쏟아져 나온다. 굴이 부서질수록 족제비가 지키러 나오는 것과 짝을 이룬다. 싸움마다 한 번뿐이다.
+ * @param {Battle} s @param {number} dt
+ */
+function rush(s, dt) {
+  const r = s.rush;
+  if (!r.used && s.coop.hp > 0 && s.coop.hp <= s.coop.max * RUSH.at) {
+    r.used = true; r.left = RUSH.chicks; r.gap = 0;
+    // 문이 벌컥 열리며 닭장 곁의 천적이 모두 나가떨어진다. 무거운 오소리도 똑같이 밀려난다. 굴 앞을 떠나지 않는 우두머리는 여기까지 오지 않는다
+    for (const f of s.units) {
+      if (f.side !== 'them' || f.gone || f.x - s.coop.x > RUSH.reach) continue;
+      const w = FOES[/** @type {FoeKind} */ (f.kind)].weight;
+      hurt(s, f, RUSH.dmg, w > 0 ? RUSH.push / w : 0);
+      if (!f.gone && f.state === 'reel') f.daze = RUSH.daze;
+    }
+    s.events.push({ type: 'rush', x: s.coop.x, n: RUSH.chicks });
+  }
+  if (r.left <= 0) return;
+  r.gap -= dt;
+  if (r.gap > 0) return;
+  // 한 마리씩 줄줄이 나온다. 보낼 수 있는 닭의 수와 상관없이 나온다
+  r.gap = RUSH.gap; r.left--;
+  const u = spawn(s, 'us', 'chick', s.coop.x + 2.2, s.mods.form.chick);
+  s.events.push({ type: 'out', x: u.x, kind: 'chick', id: u.id });
 }
 
 /** @param {Unit} u @param {UnitState} state */

@@ -98,6 +98,13 @@ export const PATCH_R = 1.5;
 export const COOP_R = 2.4;
 export const DEN_R = 1.6;
 export const REEL = 0.25;
+/**
+ * 닭장이 절반 넘게 부서지면 자고 있던 병아리들이 놀라 우르르 쏟아져 나오며 곁의 천적을 밀어낸다. 싸움마다 한 번뿐이다 [사용자 2027-01-01: 넣기로 함].
+ * at 닭장의 체력이 이 비율 아래로 처음 떨어질 때, reach 닭장에서 이만큼 안에 있는 천적이 맞고 밀려난다, dmg 맞는 힘,
+ * push 밀려나는 거리(무거운 천적도 똑같이 밀려난다), daze 밀려난 천적이 나가떨어져 있는 시간, chicks 쏟아져 나오는 병아리의 수, gap 한 마리씩 나오는 사이(초).
+ * 병아리 다섯 마리에 모이 30을 얹어 주는 것과 병아리 일곱 마리만 나오는 것이 씨앗 64개에서 같은 성적이어서, 눈에 다 보이는 쪽(일곱 마리)으로 정했다.
+ */
+export const RUSH = { at: 0.5, reach: 10, dmg: 30, push: 6, daze: 0.9, chicks: 7, gap: 0.14 };
 /** 한 번에 싸움터에 나가 있을 수 있는 닭의 수. 닭장 가게에서 긴 횃대를 고르면 more 만큼 늘어난다 [사용자 2027-01-01: 닭 수는 판 중간이 아니라 닭장에서 뼈로 늘린다] */
 export const FLOCK = { base: 14, more: 4 };
 
@@ -134,8 +141,8 @@ export const STAGES = [
   {
     id: 'mouth', name: '굴 입구', scene: 'mouth', length: 54, eggs: true, den: 800, tough: 1, coop: 260, feed: 30,
     patches: [{ x: 9, kind: 'thin' }, { x: 27, kind: 'mid' }],
-    waves: [[4, 1], [12, 3], [21, 5], [33, 6]],
-    loop: { from: 45, every: 16, n: 7, grow: 0.75, max: 12 },
+    waves: [[4, 2], [12, 3], [21, 6], [33, 7]],
+    loop: { from: 46, every: 16, n: 8, grow: 1, max: 14 },
     rally: { step: 0.1, n: 4 },
     bones: { win: 3, keep: 2 }, gift: 'hen',
   },
@@ -150,8 +157,8 @@ export const STAGES = [
   {
     id: 'snake', name: '구렁이 굴', scene: 'snake', length: 62, eggs: true, den: 900, tough: 1, coop: 280, feed: 40,
     patches: [{ x: 9, kind: 'thin' }, { x: 24, kind: 'mid' }, { x: 41, kind: 'mid' }],
-    waves: [[5, 2], [12, 1, 'snake'], [20, 4], [26, 2, 'snake'], [34, 5], [40, 2, 'snake'], [48, 1, 'snake']],
-    loop: { from: 56, every: 16, n: 6, grow: 0.75, max: 11, extra: [['snake', 1]] },
+    waves: [[5, 3], [11, 1, 'snake'], [19, 4], [25, 2, 'snake'], [33, 5], [39, 2, 'snake'], [46, 2, 'snake']],
+    loop: { from: 54, every: 16, n: 7, grow: 0.75, max: 12, extra: [['snake', 1]] },
     rally: { step: 0.1, n: 3 },
     bones: { win: 3, keep: 2 }, gift: 'giant',
   },
@@ -166,8 +173,8 @@ export const STAGES = [
   {
     id: 'fox', name: '여우 굴', scene: 'fox', length: 66, eggs: true, den: 900, tough: 1, coop: 320, feed: 40,
     patches: [{ x: 9, kind: 'thin' }, { x: 25, kind: 'mid' }, { x: 44, kind: 'fat' }],
-    waves: [[5, 3], [12, 1, 'fox'], [20, 4], [27, 1, 'fox'], [34, 4], [40, 1, 'fox'], [47, 1, 'fox'], [53, 1, 'badger']],
-    loop: { from: 60, every: 17, n: 5, grow: 0.75, max: 10, extra: [['fox', 2]] },
+    waves: [[5, 3], [11, 1, 'fox'], [19, 4], [25, 1, 'fox'], [32, 5], [37, 2, 'fox'], [44, 2, 'fox'], [50, 1, 'badger']],
+    loop: { from: 57, every: 16, n: 6, grow: 0.75, max: 11, extra: [['fox', 1]] },
     rally: { step: 0.1, n: 3 },
     bones: { win: 3, keep: 2 }, gift: 'polish',
   },
