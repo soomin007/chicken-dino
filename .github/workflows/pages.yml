@@ -1,0 +1,51 @@
+name: GitHub Pages 에 올리기
+
+# game 폴더를 그대로 올린다. 빌드 과정은 없다.
+on:
+  push:
+    branches: [main]
+    # 게임 폴더나 이 파일이 바뀐 push 만 올린다. 문서만 고친 push 는 올리지 않는다
+    paths:
+      - 'game/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 올리는 일은 한 번에 하나만 한다. 앞의 일을 끊지 않고 끝나기를 기다린다.
+# 끊긴 배포가 Pages 의 줄에 잠금을 남겨서 뒤의 배포가 모두 실패한 일이 있었다(적자생존 저장소, 2026-08-06).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: game
+      # Pages 의 줄이 몇 분씩 밀리는 일이 있다. 처음에 실패해도 한 번 쉬었다가 다시 해 본다.
+      - name: 올리기 (첫 번째)
+        id: deploy1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+        with:
+          timeout: 900000
+      - name: 줄이 풀리기를 기다린다
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 90
+      - name: 올리기 (두 번째)
+        id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          timeout: 900000
