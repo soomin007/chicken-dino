@@ -49,6 +49,13 @@ const CUES = [
   [T.title + 0.14, 'title'],
 ].map(([at, name]) => ({ at: /** @type {number} */ (at), name: /** @type {string} */ (name) })).sort((a, b) => a.at - b.at);
 
+/**
+ * 들려주는 목소리(영어). 이야기의 시간으로 적는다. 파일은 한 번에 읽힌 소리를 scripts/voice.mjs 가 줄마다 잘라 넣은 것이다.
+ * 넷째 줄은 수탉이 다 울고 난 뒤에 나오고, 여섯째 줄은 둘로 잘라서 "The dinosaur." 가 끝나면서 제목이 쿵 내려오게 했다.
+ */
+const VOICE = [[0.3, '1'], [T.night + 0.5, '2'], [T.night + 3.0, '3'], [T.dawn + 2.0, '4'], [T.den + 0.4, '5'], [T.bone, '6a'], [T.bone + 1.75, '6b'], [T.title + 0.7, '7']]
+  .map(([at, name]) => ({ at: /** @type {number} */ (at), url: new URL(`assets/voice/tale-${name}.mp3`, document.baseURI).href }));
+
 /** 표지가 뜨려면 있어야 하는 그림 파일: 마당과 수탉. 병아리와 싸움닭, 그리고 이야기의 나머지 그림은 표지를 보는 동안 받는다(오는 대로 그려진다) @returns {string[]} */
 export function coverFiles() {
   return [...filesFor(['rooster.0.idle']), ...(bgOf('yard')?.tiles.slice(0, 2) ?? [])];
@@ -74,7 +81,7 @@ export function openOpening(root, onDone, o = {}) {
   const skip = button('ghost small skip', '건너뛰기', () => done());
   const logo = el('h1', 'logo'); logo.setAttribute('aria-label', '꼬꼬질라');
   // 표지를 보는 사이에 나머지 그림을 받는다. 아직 덜 왔으면 다 올 때까지 단추를 눌린 채로 둔다
-  const startBtn = button('primary', '이야기 듣기', async () => { sound.start(); sound.play('tap'); startBtn.disabled = true; await o.ready; if (!closed) begin(); });
+  const startBtn = button('primary', '이야기 듣기', async () => { sound.start(); sound.play('tap'); sound.readyVoice(VOICE.map((v) => v.url)); startBtn.disabled = true; await o.ready; if (!closed) begin(); });
   const goBtn = button('primary', '마당으로 나가기', () => { sound.start(); sound.play('tap'); done(); }); goBtn.hidden = true;
   // 제목은 위에 뜨고, 아래 띠에는 이야기 글의 널과 단추가 놓인다. 표지에는 시작 단추만, 끝에는 마지막 글 옆에 나가는 단추가 온다
   const row = put(el('div', 'tale-row'), tale, startBtn, goBtn);
@@ -83,7 +90,7 @@ export function openOpening(root, onDone, o = {}) {
 
   let W = 0, H = 0, dpr = 1, s0 = 40, s = 40, gy = 0, k = 1, camX = 5.2;
   /** @type {'cover'|'play'|'title'} */ let mode = 'cover';
-  let t = 3.0, clock = 0, last = performance.now(), raf = 0, closed = false, cue = 0, said = -1, shake = 0;
+  let t = 3.0, clock = 0, last = performance.now(), raf = 0, closed = false, cue = 0, spoken = 0, said = -1, shake = 0;
   /** @type {{ x: number, y: number, vx: number, vy: number, size: number, color: string, t: number, life: number }[]} */ let dust = [];
   /** @type {Set<string>} 한 번만 일어나는 일 가운데 이미 일어난 것 */ const fired = new Set();
   // 확인용: 주소에 ?story=7.2 를 붙이면 이야기의 그때에 멈춰 서고, ?speed=4 를 붙이면 빨리 감는다
@@ -296,6 +303,8 @@ export function openOpening(root, onDone, o = {}) {
     if (mode === 'play') {
       if (hold === null) t += dt * speed;
       while (cue < CUES.length && /** @type {{ at: number, name: string }} */ (CUES[cue]).at <= t) { sound.play(/** @type {{ at: number, name: string }} */ (CUES[cue]).name); cue++; }
+      // 빨리 감아 볼 때는 목소리가 겹치므로 내지 않는다
+      while (spoken < VOICE.length && /** @type {{ at: number, url: string }} */ (VOICE[spoken]).at <= t) { if (speed === 1) sound.say(/** @type {{ at: number, url: string }} */ (VOICE[spoken]).url); spoken++; }
       let line = -1; TALE.forEach((x, i) => { if (t >= x.at) line = i; });
       if (line !== said) { said = line; const x = TALE[line]; if (x) { tale.replaceChildren(...words('span', '', x.text).childNodes); tale.hidden = false; tale.classList.remove('fresh'); void tale.offsetWidth; tale.classList.add('fresh'); } }
       if (t >= T.title && !fired.has('title')) { fired.add('title'); shake = 1; showTitle(); }
@@ -305,7 +314,7 @@ export function openOpening(root, onDone, o = {}) {
   }
 
   function begin() {
-    mode = 'play'; t = 0; cue = 0; said = -1; fired.clear(); dust = []; last = performance.now();
+    mode = 'play'; t = 0; cue = 0; spoken = 0; said = -1; fired.clear(); dust = []; last = performance.now(); sound.hush();
     logo.hidden = true; logo.classList.remove('slam'); startBtn.hidden = true; goBtn.hidden = true; goBtn.classList.remove('late'); skip.hidden = false; tale.hidden = true;
   }
   /** 이야기의 끝. 제목이 쿵 내려오고 나가는 단추가 뜬다 */
@@ -313,7 +322,7 @@ export function openOpening(root, onDone, o = {}) {
     skip.hidden = true; logo.hidden = false; logo.classList.add('slam'); goBtn.hidden = false; goBtn.classList.add('late');
   }
   function done() { if (closed) return; close(); onDone(); }
-  function close() { closed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('keydown', onKey); }
+  function close() { closed = true; sound.hush(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('keydown', onKey); }
   /** 글쇠로도 넘긴다. 엔터와 스페이스는 지금 보이는 단추를 누르고, Esc 는 건너뛴다 @param {KeyboardEvent} e */
   function onKey(e) {
     if (e.code === 'Escape') { if (!fired.has('title')) done(); return; }
@@ -327,9 +336,13 @@ export function openOpening(root, onDone, o = {}) {
   resize();
   if (hold !== null) {
     // 멈춰 선 채로 밖에서 때를 옮겨 가며 본다
-    const seek = (/** @type {number} */ at) => { begin(); t = at; cue = CUES.length; };
+    const seek = (/** @type {number} */ at) => { begin(); t = at; cue = CUES.length; spoken = VOICE.length; };
     seek(Number(hold) || 0); /** @type {any} */ (window).__story = { seek };
-  } else if (o.again) begin();
+  } else {
+    // 표지를 보는 사이에 목소리를 받아 둔다. 다시 보는 때에는 소리가 이미 켜져 있으니 바로 풀어 둔다
+    sound.fetchVoice(VOICE.map((v) => v.url));
+    if (o.again) { sound.readyVoice(VOICE.map((v) => v.url)); begin(); }
+  }
   raf = requestAnimationFrame(tick);
   return { close };
 }
