@@ -21,7 +21,7 @@
   소리를 건드렸으면 `node scripts/sfxlevel.mjs`(효과음), `node scripts/soundlevel.mjs`(이야기), `node scripts/musiclevel.mjs`(배경음악의 크기와 이음매)로 잰다.
   배경음악은 `python -I -X utf8 scripts/music.py`가 자른다. 원곡은 `scripts/out/music/`에 있고 저장소에는 넣지 않는다.
 - 저장소는 2027-01-01에 공개했고 게임은 https://soomin007.github.io/chicken-dino/ 에 올라가 있다. "공개하고 올려줘." [사용자 2027-01-01]
-  `game/`이 바뀐 push는 곧바로 배포된다(`.github/workflows/pages.yml`). 커밋은 자주 하고 push는 작업 단위가 끝날 때 한 번에 한다. push한 뒤에는 `gh run watch`로 배포가 끝났는지 본다.
+  `game/`이 바뀐 push는 곧바로 배포된다(`.github/workflows/pages.yml`). 커밋은 자주 하고 push는 작업 단위가 끝날 때 한 번에 한다. push한 뒤에는 `gh run watch`로 배포가 끝났는지 보고, `node scripts/live.mjs`로 올라간 주소에서 첫 화면과 첫 싸움이 뜨는지 확인한다.
   공개 저장소이므로 열쇠, 비밀번호, 개인 정보를 넣지 않는다.
   목소리는 ElevenLabs, 배경음악은 Suno로 만들었다. 사용자가 어느 요금제로 뽑았는지 몰라서 무료 요금제의 조건을 따른다. 게임으로 돈을 받지 않고, 페이지 제목의 elevenlabs.io와 음악 파일의 태그를 지우지 않는다.
   게임 허브(`C:\Users\soomi\Dev\soomin007.github.io`)에는 아직 등록하지 않았다.

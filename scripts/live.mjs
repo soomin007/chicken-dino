@@ -1,0 +1,38 @@
+// 올라간 게임이 실제 주소에서 제대로 뜨는지 본다.   node scripts/live.mjs [주소]
+// 처음 온 사람처럼 들어가서 이야기를 건너뛰고 첫 싸움을 연다. 그동안 받지 못한 파일이나 콘솔 오류가 있으면 적고 1로 끝난다.
+// 창을 띄우지 않고 소리도 내지 않는다.
+import { chromium } from 'playwright';
+
+const SITE = process.argv[2] || 'https://soomin007.github.io/chicken-dino/';
+const browser = await chromium.launch({ args: ['--mute-audio'] });
+const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+const page = await ctx.newPage();
+/** @type {string[]} */ const bad = [];
+/** @type {Map<string, number>} */ const got = new Map();
+page.on('console', (m) => { if (m.type() === 'error') bad.push('콘솔 오류: ' + m.text().slice(0, 200)); });
+page.on('pageerror', (e) => bad.push('스크립트 오류: ' + String(e).slice(0, 200)));
+page.on('requestfailed', (r) => bad.push('받지 못함: ' + r.url()));
+page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); else got.set(new URL(r.url()).pathname, r.status()); });
+
+const sec = (/** @type {number} */ ms) => (ms / 1000).toFixed(1) + '초';
+const t0 = Date.now();
+await page.goto(SITE, { waitUntil: 'commit' });
+await page.waitForSelector('.map, .opening', { timeout: 60000 });
+const tFirst = Date.now() - t0, title = await page.title();
+const first = (await page.locator('.opening').count()) ? '이야기의 표지' : '지도';
+const skip = page.locator('.opening .skip');
+if (await skip.count()) { await skip.click(); await page.waitForSelector('.map'); }
+await page.click('.go');
+await page.waitForSelector('.battle', { timeout: 60000 });
+const tFight = Date.now() - t0;
+// 뒤에서 받는 효과음과 배경음악까지 기다린다(길어야 60초)
+const base = new URL(SITE).pathname, sounds = ['assets/sfx.mp3', 'assets/music/map.mp3', 'assets/music/battle.mp3'];
+for (let i = 0; i < 120 && !sounds.every((s) => got.has(base + s)); i++) await page.waitForTimeout(500);
+const tSound = Date.now() - t0;
+for (const s of sounds) if (!got.has(base + s)) bad.push('받지 못함: ' + s);
+
+console.log(`주소 ${SITE}`);
+console.log(`제목 "${title}", 첫 화면은 ${first}(${sec(tFirst)}), 첫 싸움이 뜬 때 ${sec(tFight)}, 소리 파일을 다 받은 때 ${sec(tSound)}, 받은 파일 ${got.size}개`);
+console.log(bad.length ? bad.map((b) => '[문제] ' + b).join('\n') : '문제 없음');
+await browser.close();
+process.exit(bad.length ? 1 : 0);
