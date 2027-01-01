@@ -43,8 +43,11 @@ for (const c of CASES) {
   await page.click('.go');
   await page.waitForSelector('.battle', { timeout: 180000 });
   const tFight = Date.now() - t1, atFight = got();
-  await page.waitForLoadState('networkidle');
-  console.log(`${c.label}: 첫 화면까지 ${sec(tMap)} (${atMap}), 싸움이 뜨기까지 ${sec(tFight)} (${atFight}), 다 받으면 ${got()}`);
+  // 조용히 미리 받는 그림까지 다 받은 때. 2초 동안 새로 받는 것이 없으면 다 받은 것으로 본다
+  let seen = -1, still = 0;
+  while (still < 4) { await page.waitForTimeout(500); if (files === seen) still++; else { seen = files; still = 0; } }
+  const tAll = await page.evaluate(() => performance.now()) - 2000;
+  console.log(`${c.label}: 첫 화면까지 ${sec(tMap)} (${atMap}), 싸움이 뜨기까지 ${sec(tFight)} (${atFight}), 다 받으면 ${got()}, 들어온 지 ${sec(tAll)} 뒤`);
   await ctx.close();
 }
 await browser.close(); server.close();

@@ -9,6 +9,7 @@ import { openOpening, openingFiles, coverFiles } from './opening.js';
 import { STAGES } from './sim/data.js';
 import { TOUCH } from './dom.js';
 import * as sound from './sound.js';
+import { warm } from './warm.js';
 import { GLYPHS } from './glyphs.js';
 
 const root = /** @type {HTMLElement} */ (document.getElementById('app'));
@@ -62,6 +63,8 @@ async function story(again) {
   }
   // 처음 온 사람은 표지를 보는 동안 나머지 그림을 받는다. 못 받은 그림이 있어도 이야기는 시작한다
   const ready = fetchAll(files).catch(() => {});
+  // 이야기를 보는 동안에는 게임의 나머지 그림을 조용히 받아 둔다 [사용자 2027-01-01]
+  warm();
   current = openOpening(root, () => { save.seen.intro = true; store(); showMap(false); }, { again, ready });
 }
 

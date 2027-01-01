@@ -7,6 +7,7 @@ import { save, store, wipe, winCount } from './save.js';
 import { draw, drawBg, thumb, px, ready, frame, filesFor, prefetch, UI_BATTLE } from './assets.js';
 import { roosterMask, battleLooks, ownerOf, coopLook, ROOSTER_BIT, COOP_BIT } from './looks.js';
 import * as sound from './sound.js';
+import { warm } from './warm.js';
 
 /**
  * @typedef {import('./sim/data.js').Upgrade} Upgrade
@@ -125,9 +126,9 @@ export function openMap(root, o) {
   const screen = put(el('section', 'map'), view, head, prevBtn, nextBtn, put(el('footer', 'map-foot'), put(el('div', 'coop-box'), purse, shopBtn), brief, goBtn), sheet);
   root.replaceChildren(screen);
 
-  // 고른 굴의 싸움에 나올 그림을 조용히 미리 받아 둔다
-  const ahead = () => { const r = rooms[picked]; if (r && r.open) prefetch([...filesFor(battleLooks(r.stage, save.owned), [r.stage.scene]), ...UI_BATTLE]); };
-  ahead(); live = true;
+  // 고른 굴의 싸움에 나올 그림부터 받고, 이어서 나머지 그림을 조용히 받아 둔다. 가게에서 사고 나면 지도가 다시 열리므로 새로 쓰이게 된 그림도 여기서 받는다
+  const ahead = () => { const r = rooms[picked]; if (r && r.open) prefetch([...filesFor(battleLooks(r.stage, save.owned), [r.stage.scene]), ...UI_BATTLE], true); };
+  ahead(); live = true; warm();
 
   // 땅속 그림. 굴과 통로를 한 번에 그려서 테두리가 끊기지 않게 한다
   const g = /** @type {CanvasRenderingContext2D} */ (view.getContext('2d'));

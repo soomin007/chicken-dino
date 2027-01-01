@@ -1,6 +1,6 @@
 // @ts-check
 // 구운 점토 그림을 불러오고 그린다. 그림의 자리는 assets/atlas.json 에 적혀 있다.
-// 그림은 쓰일 때 받는다. 첫 화면은 소품 한 장(base)만 있으면 뜨고, 다음 싸움에 나올 닭과 배경은 그 뒤에 조용히 미리 받아 둔다.
+// 첫 화면은 소품 한 장(base)만 있으면 뜬다. 나머지 그림은 그 뒤에 조용히 미리 받아 두고(warm.js), 그 전에 쓰이게 된 그림은 그때 바로 받는다.
 import { scale } from './dom.js';
 
 /**
@@ -109,8 +109,21 @@ export async function fetchAll(files, onStep) {
   await Promise.all(files.map((f) => image(f, true).then(() => { onStep?.(++done, files.length); })));
 }
 
-/** 곧 쓸 그림을 조용히 미리 받아 둔다. 적은 차례대로 받는다 @param {string[]} files */
-export function prefetch(files) { for (const f of files) image(f, false); }
+/**
+ * 그림을 조용히 미리 받아 둔다. 적은 차례대로 받는다.
+ * @param {string[]} files @param {boolean} [soon] 곧 쓸 그림이면 참. 먼저 줄 서 있던 그림들보다 앞에 세운다
+ */
+export function prefetch(files, soon = false) {
+  const wait = files.filter((f) => !jobs.get(f)?.on);
+  if (soon) { const mine = new Set(wait); for (let i = line.length - 1; i >= 0; i--) if (mine.has(/** @type {string} */ (line[i]))) line.splice(i, 1); }
+  const rest = soon ? line.splice(0) : [];
+  for (const f of wait) { if (!jobs.has(f)) image(f, false); else if (!line.includes(f)) line.push(f); }
+  line.push(...rest);
+  pump();
+}
+
+/** 게임이 쓰는 모든 그림의 파일 @returns {string[]} */
+export function everyFile() { return [...new Set([...atlas.sheets, ...Object.values(atlas.bg).flatMap((b) => b.tiles), ...UI_BASE, ...UI_BATTLE])]; }
 
 /** @param {string} name @returns {number} 이 동작의 장 수. 없는 이름이면 0 */
 export function count(name) { return atlas.frames[name]?.length ?? 0; }
