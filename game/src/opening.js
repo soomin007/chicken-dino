@@ -1,6 +1,6 @@
 // @ts-check
-// 처음 온 사람에게 들려주는 스무 초 남짓한 이야기. 싸움 화면과 같은 점토 그림을 같은 방식으로 놓고 움직인다.
-// 장면은 다섯이다. 볕 좋은 마당, 밤손님, 꼬끼오, 굴 앞, 조상님의 뼈. 끝에 제목이 쿵 내려온다.
+// 처음 온 사람에게 들려주는 스물네 초쯤의 이야기. 싸움 화면과 같은 점토 그림을 같은 방식으로 놓고 움직인다.
+// 장면은 다섯이다. 볕 좋은 마당, 밤손님, 꼬끼오, 굴 앞, 조상님의 뼈. 끝에는 잠깐 숨을 죽였다가 카메라가 물러나고, 공룡의 울음과 함께 제목이 쿵 떨어진다.
 // 인형은 한 장씩 찍은 것처럼 1초에 열두 번만 움직이고, 카메라는 부드럽게 움직인다.
 import { draw, drawBg, px, filesFor, silhouette, bgOf } from './assets.js';
 import { el, put, button, words } from './dom.js';
@@ -8,8 +8,15 @@ import * as sound from './sound.js';
 
 const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const CREAM = '#fbf2d8', INK = '#2c1a10', GOLD = '#f5c236';
+/**
+ * 끝 장면의 박자 [사용자 2027-01-01: 뼈 장면 뒤에 텀을 더 주고, 줌 아웃한 뒤에 울음과 함께 로고가 떨어지게].
+ * 뼈 장면이 시작되고 PULL 초 뒤에 카메라가 PULL_LEN 초 동안 물러나고, 다 물러나면 공룡이 울면서 제목이 떨어진다.
+ * "The dinosaur." 가 2.9초쯤에 끝나므로 그 뒤 0.6초는 아무 일도 없이 그림자만 숨을 쉰다. 그때부터 울음까지는 소리도 없다.
+ * 울음이 잦아드는 CALM 초 뒤에 마지막 자막과 나가는 단추가 뜨고, 짧은 가락과 제목을 읽는 목소리가 이어진다.
+ */
+const PULL = 3.5, PULL_LEN = 1.0, CALM = 1.3;
 /** 장면이 바뀌는 때(초) */
-const T = { night: 3.6, dawn: 8.4, den: 12.2, bone: 16.8, title: 19.5 };
+const T = { night: 3.6, dawn: 8.4, den: 12.2, bone: 16.8, title: 16.8 + PULL + PULL_LEN };
 /** 들려주는 말. 때가 되면 아래 팻말의 글이 바뀐다 */
 const TALE = [
   { at: 0, text: '옛날 옛날, 볕 좋은 농장 마당에 [수탉네 식구가 살았어요.]' },
@@ -18,7 +25,7 @@ const TALE = [
   { at: T.dawn + 0.5, text: '화가 난 수탉 대장이 [꼬끼오!] [닭들을 모두 깨웠어요.]' },
   { at: T.den + 0.2, text: '족제비 굴 앞까지 쫓아가 보니, [땅속에 뭔가 묻혀 있네요?]' },
   { at: T.bone + 0.5, text: '그건 닭의 먼 조상님, [공룡의 뼈였답니다!]' },
-  { at: T.title + 0.5, text: '뼈를 모아 옛 모습을 되찾고, [알을 찾아오세요!]' },
+  { at: T.title + CALM, text: '뼈를 모아 옛 모습을 되찾고, [알을 찾아오세요!]' },
 ];
 /** 훔쳐 갈 알이 놓인 자리 */
 const EGGS = [{ x: 4.5, kind: 'chick' }, { x: 5.25, kind: 'fighter' }, { x: 6.0, kind: 'chick' }];
@@ -46,14 +53,15 @@ const CUES = [
   [T.dawn, 'dawn'], [T.dawn + 0.45, 'ouch'], [T.dawn + 1.0, 'crow'], [T.dawn + 2.5, 'cheep'],
   [T.den + 2.62, 'peck'], [T.den + 2.87, 'peck'], [T.den + 3.12, 'peck'], [T.den + 3.37, 'peck'], [T.den + 3.5, 'bone'], [T.den + 4.15, 'tink'],
   [T.bone + 0.75, 'loom'], [T.bone + 0.95, 'cheep'],
-  [T.title + 0.14, 'title'],
+  // 울음은 제목이 떨어지기 시작할 때 터져서 제목이 내려앉는 순간(0.14초 뒤)에 가장 커진다. 짧은 가락은 울음이 잦아든 뒤에 나온다
+  [T.title, 'roar'], [T.title + 0.14, 'slam'], [T.title + CALM + 0.25, 'fanfare'],
 ].map(([at, name]) => ({ at: /** @type {number} */ (at), name: /** @type {string} */ (name) })).sort((a, b) => a.at - b.at);
 
 /**
  * 들려주는 목소리(영어). 이야기의 시간으로 적는다. 파일은 한 번에 읽힌 소리를 scripts/voice.mjs 가 줄마다 잘라 넣은 것이다.
- * 넷째 줄은 수탉이 다 울고 난 뒤에 나오고, 여섯째 줄은 둘로 잘라서 "The dinosaur." 가 끝나면서 제목이 쿵 내려오게 했다.
+ * 넷째 줄은 수탉이 다 울고 난 뒤에 나오고, 여섯째 줄은 둘로 잘라서 그림자가 솟은 뒤에 "The dinosaur." 가 나오게 했다. 제목을 읽는 마지막 줄은 공룡의 울음이 잦아든 뒤에 나온다.
  */
-const VOICE = [[0.3, '1'], [T.night + 0.5, '2'], [T.night + 3.0, '3'], [T.dawn + 2.0, '4'], [T.den + 0.4, '5'], [T.bone, '6a'], [T.bone + 1.75, '6b'], [T.title + 0.7, '7']]
+const VOICE = [[0.3, '1'], [T.night + 0.5, '2'], [T.night + 3.0, '3'], [T.dawn + 2.0, '4'], [T.den + 0.4, '5'], [T.bone, '6a'], [T.bone + 1.75, '6b'], [T.title + CALM + 0.6, '7']]
   .map(([at, name]) => ({ at: /** @type {number} */ (at), url: new URL(`assets/voice/tale-${name}.mp3`, document.baseURI).href }));
 
 /** 표지가 뜨려면 있어야 하는 그림 파일: 마당과 수탉. 병아리와 싸움닭, 그리고 이야기의 나머지 그림은 표지를 보는 동안 받는다(오는 대로 그려진다) @returns {string[]} */
@@ -136,6 +144,8 @@ export function openOpening(root, onDone, o = {}) {
 
   /** 닭 한 마리가 놀라서 폴짝 뛰는 높이. at 은 놀라는 때 @param {number} v @param {number} at */
   const hop = (v, at) => (v >= at && v < at + 0.32 ? Math.sin((Math.PI * (v - at)) / 0.32) * 0.55 : 0);
+  /** 공룡이 우는 세기(0에서 1). 제목이 떨어질 때 확 커졌다가 울음이 잦아들면서 줄어든다. 그림자와 땅이 이만큼 떤다 */
+  const roaring = () => { const w = t - T.title; return mode === 'play' && w > 0 ? ease(w / 0.16) * (1 - ease((w - 0.8) / 0.7)) : 0; };
 
   /** 닭장 앞마당. 낮, 밤, 새벽이 한자리에서 이어진다 */
   function home() {
@@ -188,13 +198,14 @@ export function openOpening(root, onDone, o = {}) {
 
   /** 족제비 굴 앞. 닭들이 쫓아와서 땅에 묻힌 뼈를 파낸다 */
   function den() {
-    const u = t - T.den, v = t - T.bone, idle = Math.floor(clock * 2.4), BX = 32.4, DEN = 37.2;
-    // 뼈의 그림자가 굴 위로 솟는다. 닭의 먼 조상인 공룡의 모습이다. 제목이 내려앉으면 걷힌다(제목이 그 그림자의 이름이다)
+    const u = t - T.den, v = t - T.bone, w = t - T.title, idle = Math.floor(clock * 2.4), BX = 32.4, DEN = 37.2;
+    // 뼈의 그림자가 굴 위로 솟는다. 닭의 먼 조상인 공룡의 모습이다. 제목이 떨어질 때 몸을 부풀리고 떨면서 한 번 울고는 걷힌다(제목이 그 그림자의 이름이다)
     if (v > 0.7) ops.push({ row: -3, fn: () => {
       const sh = silhouette('rooster.15.idle', 0, '#1b120c'); if (!sh) return;
-      const g = back((v - 0.7) / 0.5), K = k * 1.3 * (0.35 + 0.65 * g) * (1 + Math.sin(clock * 2.4) * 0.012);
-      ctx.globalAlpha = 0.5 * Math.min(1, (v - 0.7) / 0.2) * (1 - ease((t - T.title) / 0.25));
-      ctx.drawImage(sh.canvas, sx(DEN - 2.3) - sh.ax * K, gy + rowY(-0.2) - sh.ay * K, sh.canvas.width * K, sh.canvas.height * K);
+      const cry = roaring();
+      const g = back((v - 0.7) / 0.5), K = k * 1.3 * (0.35 + 0.65 * g) * (1 + Math.sin(clock * 2.4) * 0.012) * (1 + 0.1 * cry);
+      ctx.globalAlpha = (0.5 + 0.12 * cry) * Math.min(1, (v - 0.7) / 0.2) * (1 - ease((w - 0.95) / 0.7));
+      ctx.drawImage(sh.canvas, sx(DEN - 2.3) - sh.ax * K + Math.sin(clock * 80) * 0.05 * s * cry, gy + rowY(-0.2) - sh.ay * K, sh.canvas.width * K, sh.canvas.height * K);
       ctx.globalAlpha = 1;
     } });
     actor('den.it', 0, DEN, -0.05);
@@ -204,7 +215,7 @@ export function openOpening(root, onDone, o = {}) {
       let name = 'rooster.0.idle', i = idle, up = 0;
       if (u < 2.0) { name = 'rooster.0.walk'; i = ((rx - 20) / 2.6) * 8; }
       else if (u >= 2.5 && u < 3.5) { name = 'rooster.0.dig'; i = q(u - 2.5) * 8; }
-      else if (v >= 0.75 && v < 1.15) { name = 'rooster.0.hurt'; i = 0; up = hop(v, 0.75); }
+      else if ((v >= 0.75 && v < 1.15) || (w >= 0.14 && w < 0.54)) { name = 'rooster.0.hurt'; i = 0; up = hop(v, 0.75) + hop(w, 0.14); }
       else if (v >= 1.5) { name = 'rooster.0.crow'; i = 0; }
       actor(name, i, rx, row, { up });
       if (u >= 2.0 && u < 2.5) word('?', rx + 1.0, 4.5, 1.0 * back((u - 2.0) * 5), { color: GOLD, rot: 0.12 });
@@ -214,7 +225,7 @@ export function openOpening(root, onDone, o = {}) {
     const kin = (kind, gap, r, stride, off) => {
       const base = `${kind}.0.`, x = rx - gap; let name = base + 'idle', i = idle + off, up = 0;
       if (u < 2.0) { name = base + 'walk'; i = ((x - 20) / stride) * 8; }
-      else if (v >= 0.8 + off * 0.06 && v < 1.3 + off * 0.06) { name = base + 'hurt'; i = 0; up = hop(v, 0.8 + off * 0.06); }
+      else if ((v >= 0.8 + off * 0.06 && v < 1.3 + off * 0.06) || (w >= 0.18 + off * 0.06 && w < 0.68 + off * 0.06)) { name = base + 'hurt'; i = 0; up = hop(v, 0.8 + off * 0.06) + hop(w, 0.18 + off * 0.06); }
       actor(name, i, x, r, { up });
     };
     kin('fighter', 2.9, 0.3, 2.2, 0); kin('chick', 4.6, 0.85, 1.5, 1); kin('chick', 5.7, 0.2, 1.5, 2);
@@ -248,8 +259,11 @@ export function openOpening(root, onDone, o = {}) {
     if (t < T.dawn) return [mix(6.9, 7.2, (t - T.night) / (T.dawn - T.night)), 1.04];
     if (t < T.den) { const d = t - T.dawn; return [mix(7.2, 9.0, ease((d - 0.3) / 0.9)), mix(1.04, 1.18, ease((d - 0.4) / 0.6))]; }
     if (t < T.bone) { const u = t - T.den; return [mix(27.4, 33.2, ease(u / 2.3)), 1.0]; }
-    const v = t - T.bone;
-    return [mix(33.2, 33.9, ease(v / 1.2)), mix(1.0, 0.86, ease((v - 0.55) / 0.6))];
+    // 그림자가 솟을 때 한 번 물러나고, 말이 끝난 뒤 잠깐 멈췄다가 한 번 더 크게 물러난다. 다 물러난 자리에 제목이 떨어진다
+    const v = t - T.bone, pull = ease((v - PULL) / PULL_LEN), near = mix(1.0, 0.86, ease((v - 0.55) / 0.6)), b = bgOf('yard');
+    // 화면이 세로로 긴 기기에서는 물러나다가 하늘 그림의 위쪽 끝이 보이므로, 그 전까지만 물러난다
+    const sky = b ? (gy * px()) / (s0 * (b.h - b.floor)) : 0;
+    return [mix(33.2, 33.9, ease(v / 1.2)) - 0.5 * pull, Math.max(near - 0.18 * pull, Math.min(near, sky))];
   }
   /** 배경 그림의 끝이 화면 안으로 들어오지 않게 카메라를 가둔다 @returns {[number, number]} */
   function camera() {
@@ -271,7 +285,7 @@ export function openOpening(root, onDone, o = {}) {
   function render() {
     if (!W || !H) { resize(); if (!W || !H) return; }
     const [cx, zoom] = camera(); camX = cx; s = s0 * zoom; k = s / px();
-    const jolt = shake > 0 ? Math.sin(clock * 95) * 7 * shake : 0;
+    const quake = shake + 0.22 * roaring(), jolt = quake > 0 ? Math.sin(clock * 95) * 7 * quake : 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, jolt * dpr);
     ctx.clearRect(0, -20, W, H + 40);
     drawBg(ctx, 'yard', camX, s, gy, W, H);
@@ -307,7 +321,8 @@ export function openOpening(root, onDone, o = {}) {
       while (spoken < VOICE.length && /** @type {{ at: number, url: string }} */ (VOICE[spoken]).at <= t) { if (speed === 1) sound.say(/** @type {{ at: number, url: string }} */ (VOICE[spoken]).url); spoken++; }
       let line = -1; TALE.forEach((x, i) => { if (t >= x.at) line = i; });
       if (line !== said) { said = line; const x = TALE[line]; if (x) { tale.replaceChildren(...words('span', '', x.text).childNodes); tale.hidden = false; tale.classList.remove('fresh'); void tale.offsetWidth; tale.classList.add('fresh'); } }
-      if (t >= T.title && !fired.has('title')) { fired.add('title'); shake = 1; showTitle(); }
+      if (t >= T.title && !fired.has('title')) { fired.add('title'); shake = 1.5; showTitle(); }
+      if (t >= T.title + CALM && !fired.has('go')) { fired.add('go'); goBtn.hidden = false; goBtn.classList.add('late'); }
     }
     render();
     raf = requestAnimationFrame(tick);
@@ -317,17 +332,15 @@ export function openOpening(root, onDone, o = {}) {
     mode = 'play'; t = 0; cue = 0; spoken = 0; said = -1; fired.clear(); dust = []; last = performance.now(); sound.hush();
     logo.hidden = true; logo.classList.remove('slam'); startBtn.hidden = true; goBtn.hidden = true; goBtn.classList.remove('late'); skip.hidden = false; tale.hidden = true;
   }
-  /** 이야기의 끝. 제목이 쿵 내려오고 나가는 단추가 뜬다 */
-  function showTitle() {
-    skip.hidden = true; logo.hidden = false; logo.classList.add('slam'); goBtn.hidden = false; goBtn.classList.add('late');
-  }
+  /** 이야기의 끝. 제목이 쿵 떨어진다. 나가는 단추는 울음이 잦아든 뒤에 마지막 자막과 함께 뜬다 */
+  function showTitle() { skip.hidden = true; logo.hidden = false; logo.classList.add('slam'); }
   function done() { if (closed) return; close(); onDone(); }
   function close() { closed = true; sound.hush(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize); window.removeEventListener('keydown', onKey); }
   /** 글쇠로도 넘긴다. 엔터와 스페이스는 지금 보이는 단추를 누르고, Esc 는 건너뛴다 @param {KeyboardEvent} e */
   function onKey(e) {
-    if (e.code === 'Escape') { if (!fired.has('title')) done(); return; }
+    if (e.code === 'Escape') { if (!fired.has('go')) done(); return; }
     if (e.code !== 'Enter' && e.code !== 'Space') return;
-    const b = mode === 'cover' ? startBtn : fired.has('title') ? goBtn : null;
+    const b = mode === 'cover' ? startBtn : fired.has('go') ? goBtn : null;
     if (b && !b.disabled && document.activeElement !== b && document.activeElement !== skip) { e.preventDefault(); b.click(); }
   }
 

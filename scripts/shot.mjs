@@ -90,7 +90,7 @@ const rush = async (p, name, times) => {
 };
 
 /** 처음 이야기에서 찍어 볼 때(초) */
-const STORY = [1.2, 2.6, 4.9, 5.9, 7.3, 8.95, 9.7, 11.3, 13.6, 15.0, 15.9, 16.6, 18.4];
+const STORY = [1.2, 2.6, 4.9, 5.9, 7.3, 8.95, 9.7, 11.3, 13.6, 15.0, 15.9, 16.6, 18.4, 20.0, 20.8, 21.25, 21.55, 22.1, 23.2];
 /** 처음 이야기를 그때그때에 멈춰 세워 찍는다. 마지막 한 장은 장면의 이름으로 찍힌다 @param {import('playwright').Page} p @param {string} name @param {number[]} times */
 const story = async (p, name, times) => {
   for (let i = 0; i < times.length; i++) {
@@ -110,9 +110,9 @@ const SCENES = [
   { name: 'cover-desk', size: 'desk', run: async (p) => { await p.waitForTimeout(600); } },
   // 처음 이야기의 장면들. 그때에 멈춰 세워 놓고 찍는다
   { name: 'story-wide', size: 'wide', query: '?story=1.2', run: (p) => story(p, 'story-wide', STORY) },
-  { name: 'story-tiny', size: 'tiny', query: '?story=1.2', run: (p) => story(p, 'story-tiny', [5.9, 15.9, 18.4]) },
-  { name: 'story-phone', size: 'phone', query: '?story=1.2', run: (p) => story(p, 'story-phone', [9.7, 18.4]) },
-  { name: 'story-desk', size: 'desk', query: '?story=1.2', run: (p) => story(p, 'story-desk', [2.6, 7.3, 18.4]) },
+  { name: 'story-tiny', size: 'tiny', query: '?story=1.2', run: (p) => story(p, 'story-tiny', [5.9, 15.9, 18.4, 21.55, 23.2]) },
+  { name: 'story-phone', size: 'phone', query: '?story=1.2', run: (p) => story(p, 'story-phone', [9.7, 18.4, 23.2]) },
+  { name: 'story-desk', size: 'desk', query: '?story=1.2', run: (p) => story(p, 'story-desk', [2.6, 7.3, 18.4, 21.55, 23.2]) },
   // 표지에서 이야기를 끝까지 듣고 지도로 나간다
   { name: 'story-end-wide', size: 'wide', query: '?speed=6', run: async (p) => {
     await p.locator('.tale-row .primary:not([hidden])').tap(); await p.waitForSelector('.logo.slam', { timeout: 15000 }); await p.waitForTimeout(1300);
