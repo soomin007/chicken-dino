@@ -36,7 +36,18 @@ export function createMini(canvas) {
     if (flip) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(d.canvas, -d.ax, -d.ay); g.restore(); } else g.drawImage(d.canvas, x - d.ax, y - d.ay);
   }
 
+  const lookOf = (/** @type {import('./sim/battle.js').Unit} */ u) => (u.side === 'us' ? `${u.kind}.${u.form}` : `${u.kind}.${u.kind === 'snake' ? Math.min(2, u.belly.length) : 0}`);
+  /** 닭이나 천적 하나를 지도에 세울 크기로 오려 낸다 @param {string} look @param {boolean} us */
+  const pawn = (look, us) => doll(look + '.idle', 0, ((4.7 * q) / px()) * (us ? 1 : 1.1), us ? INK : FOE, us ? undefined : LIT[/** @type {keyof typeof LIT} */ (look.split('.')[0])]);
+
   return {
+    /** 처음 나오는 순간에 오려 내느라 화면이 멈추지 않게, 나올 것들을 미리 오려 둔다 @param {{ us: string[], them: string[], eggs: string[] }} looks */
+    async warm(looks) {
+      const rest = () => new Promise((ok) => setTimeout(ok));
+      for (const [list, us] of /** @type {[string[], boolean][]} */ ([[looks.us, true], [looks.them, false]])) for (const look of list) { pawn(look, us); await rest(); }
+      for (const breed of looks.eggs) { for (const c of [INK, RED]) doll(`egg.${breed}.whole`, 0, (7.5 * q) / px(), c); await rest(); }
+      doll('egg.rooster.whole', 0, (8 * q) / px(), INK);
+    },
     /** @param {number} dpr @param {number} ui */
     resize(dpr, ui) {
       q = dpr * ui; dolls.clear();
@@ -53,7 +64,7 @@ export function createMini(canvas) {
       const w = canvas.width, h = canvas.height; if (w < 8) return;
       const sc = w / (b.stage.length + EDGE * 2), mx = (/** @type {number} */ x) => (x + EDGE) * sc;
       // 자리는 판의 길이에 맞춰 줄이고, 그림의 크기는 어느 판에서나 같게 한다
-      const base = h - 7 * q, big = (5.6 * q) / px(), small = (4.7 * q) / px();
+      const base = h - 7 * q, big = (5.6 * q) / px();
       g.clearRect(0, 0, w, h); g.lineJoin = 'round'; g.lineCap = 'butt';
       g.fillStyle = GROUND[b.stage.scene] ?? '#9a6a44'; g.fillRect(0, base, w, h - base);
       // 지금 화면에 보이는 곳은 환하게, 나머지는 그늘지게. 둥근 테두리와 같은 모양으로 나눈다
@@ -75,8 +86,8 @@ export function createMini(canvas) {
       /** @type {{ y: number, fn: () => void }[]} */ const order = [];
       for (const u of b.units) {
         if (u.gone) continue;
-        const us = u.side === 'us', look = us ? `${u.kind}.${u.form}` : `${u.kind}.${u.kind === 'snake' ? Math.min(2, u.belly.length) : 0}`;
-        order.push({ y: u.row, fn: () => stand(us ? doll(look + '.idle', 0, small, INK) : doll(look + '.idle', 0, small * 1.1, FOE, LIT[u.kind]), mx(u.x), base + (1.4 + u.row * 1.3) * q, us ? u.face < 0 : u.face > 0) });
+        const us = u.side === 'us';
+        order.push({ y: u.row, fn: () => stand(pawn(lookOf(u), us), mx(u.x), base + (1.4 + u.row * 1.3) * q, us ? u.face < 0 : u.face > 0) });
       }
       // 천적이 굴려 가는 알은 붉게 깜박인다
       for (const e of b.eggs) if (!e.by || Math.sin(o.clock * 12) >= 0) order.push({ y: 2, fn: () => stand(doll(`egg.${e.breed}.whole`, 0, (7.5 * q) / px(), e.by ? RED : INK), mx(e.x), base + 2.5 * q) });

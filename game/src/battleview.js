@@ -1,6 +1,6 @@
 // @ts-check
 // 싸움을 그린다. 규칙(sim)의 상태를 읽기만 하고 바꾸지 않는다.
-import { draw, drawBg, px, count, frame } from './assets.js';
+import { draw, drawBg, drawWall, pave, px, count, frame } from './assets.js';
 import { scale } from './dom.js';
 import { save } from './save.js';
 import { createMini, EDGE } from './minimap.js';
@@ -27,6 +27,13 @@ const DUST = { weasel: '#8a5f3e', badger: '#9a9792', snake: '#8c9b3a', fox: '#d9
 const foeOf = (kind) => (kind && kind in FOES ? /** @type {FoeKind} */ (kind) : null);
 const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const CREAM = '#fbf2d8', INK = '#2c1a10', RED = '#c93a25', GOLD = '#f5c236';
+
+/** 화면에서 1단위가 차지하는 크기. 가로로는 14에서 26단위가 보이게 한다 @param {number} W @param {number} H */
+export const unitOf = (W, H) => Math.max(W / 26, Math.min(W / 14, H / 15));
+/** 이보다 촘촘하게 그리지 않는다. 느린 기기에서는 싸우다가 낮추고, 다음 싸움에도 그대로 둔다 */
+let most = 2;
+/** 화면 한 점을 몇 화소로 그리는가 */
+export const sharp = () => Math.min(most, window.devicePixelRatio || 1);
 
 /**
  * @param {HTMLCanvasElement} canvas 세상을 그릴 곳
@@ -61,12 +68,11 @@ export function createView(canvas, mini) {
   const ROOSTER_ROW = 0.55;
 
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1); ui = scale();
+    dpr = sharp(); ui = scale();
     W = canvas.clientWidth; H = canvas.clientHeight;
     if (!W || !H) return;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    // 가로로는 14에서 26단위가 보이게 한다
-    s = Math.max(W / 26, Math.min(W / 14, H / 15));
+    s = unitOf(W, H);
     k = s / px();
     // 아래쪽 단추들이 닭들의 발을 가리지 않게 바닥줄을 넉넉히 올려 둔다
     const below = Math.min(3.9, Math.max(2.8, (H / s) * 0.34));
@@ -424,8 +430,9 @@ export function createView(canvas, mini) {
     shake = Math.max(0, shake - dt);
     const jolt = shake > 0 && save.shake ? Math.sin(clock * 90) * shake * 10 : 0;   // 설정에서 화면 흔들림을 끌 수 있다
     ctx.setTransform(dpr, 0, 0, dpr, 0, jolt * dpr);
-    ctx.imageSmoothingQuality = 'high';
-    drawBg(ctx, b.stage.scene, camX, s, gy, W, H);
+    // 그림은 이미 화면 크기로 줄여 두었다(assets.js 의 bake). 여기서 비싼 축소를 한 번 더 시키면 그래픽 카드가 없는 기기에서 눈에 띄게 느려진다
+    ctx.imageSmoothingQuality = 'low';
+    if (!drawWall(ctx, b.stage.scene, camX, s, gy, W, H, dpr)) drawBg(ctx, b.stage.scene, camX, s, gy, W, H);
 
     // 땅에 놓인 것: 지렁이 밭, 울음이 닿는 테두리, 가라고 누른 자리
     for (const p of b.patches) {
@@ -519,6 +526,12 @@ export function createView(canvas, mini) {
 
   return {
     resize, render, onEvent, snap,
+    /** 싸움에 나올 것들을 작은 지도에 쓸 크기로 미리 오려 둔다 */
+    warm: map.warm,
+    /** 배경을 지금 화면에 맞춰 미리 칠해 둔다 @param {string} scene */
+    async pave(scene) { if (W && H) await pave(scene, s, gy, H, dpr); },
+    /** 화면을 얼마나 촘촘하게 그릴지 바꾼다. 주지 않으면 한 단계 낮춘다 @param {number} [to] @returns {number} 바꾸기 전의 값 */
+    ease(to) { const was = dpr; most = Math.max(1, to ?? dpr - 0.5); if (most !== was) resize(); return was; },
     /** 수탉이 산 것에 따라 몸이 달라진다 @param {number} m */
     setMask(m) { mask = m; },
     /** 닭장의 생김새를 정한다 @param {number} n */

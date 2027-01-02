@@ -22,6 +22,12 @@ const line = [];
 let rush = 0, quiet = 0;
 const QUIET_MOST = 2;
 
+/**
+ * 싸우는 동안 쓸 그림. 압축을 풀어 화면에 보일 크기로 줄여 둔 것이다(baked 참고).
+ * @type {Map<string, { c: ImageBitmap, q: number, at: Map<Frame, [number, number]> }>}
+ */
+const hot = new Map();
+
 /** @param {string} name */
 const url = (name) => new URL('assets/' + name, document.baseURI).href;
 
@@ -132,6 +138,41 @@ export async function fetchAll(files, onStep) {
   await Promise.all(files.map((f) => image(f, true).then(() => { onStep?.(++done, files.length); })));
 }
 
+/** 그림 파일 하나를 화면을 멈추지 않고 푼다. 이미 받은 파일이라 다시 내려받지 않는다 @param {string} name @returns {Promise<ImageBitmap|HTMLImageElement>} */
+async function unpack(name) {
+  try { return await createImageBitmap(await (await fetch(url(name), { cache: 'force-cache' })).blob()); } catch { return image(name, true); }
+}
+/**
+ * 싸움에 나올 그림을 미리 풀어서, 화면에 보일 크기로 줄여 둔다. 그러지 않으면 새 닭이나 천적이 처음 나오는 순간마다 브라우저가 압축을 푸느라 화면이 0.1초 넘게 멈춘다.
+ * 줄여 두면 그림이 차지하는 메모리도 절반 아래로 줄어서, 메모리가 작은 폰에서 풀어 둔 그림이 밀려났다가 다시 풀리는 일도 막는다.
+ * @param {string[]} files @param {number} size 화면에서 1단위가 차지할 화소 수
+ */
+export async function bake(files, size) {
+  // 그림보다 크게 보이는 화면에서는 줄이지 않고 풀어 두기만 한다
+  const q = Math.min(1, size / atlas.px);
+  await Promise.all(files.filter((name) => atlas.sheets.includes(name)).map(async (name) => {
+    const had = hot.get(name); if (had && Math.abs(had.q - q) < 0.02) return;
+    const im = await unpack(name), c = document.createElement('canvas'), n = atlas.sheets.indexOf(name);
+    /** @type {Map<Frame, [number, number]>} */ const at = new Map();
+    {
+      // 한 장씩 떼어 다시 늘어놓는다. 통째로 줄이면 옆 그림의 가장자리가 번져 든다
+      const list = [...new Set(Object.values(atlas.frames).flat().filter((f) => f[0] === n))].sort((a, b) => b[4] - a[4]), wide = Math.max(Math.round(im.width * q), ...list.map((f) => Math.ceil(f[3] * q) + 2));
+      let x = 0, y = 0, tall = 0;
+      for (const f of list) { const w = Math.ceil(f[3] * q) + 2, h = Math.ceil(f[4] * q) + 2; if (x + w > wide) { x = 0; y += tall; tall = 0; } at.set(f, [x, y]); x += w; tall = Math.max(tall, h); }
+      c.width = wide; c.height = y + tall;
+    }
+    const g = c.getContext('2d'); if (!g) return;
+    g.imageSmoothingQuality = 'high';
+    for (const [f, [x, y]] of at) g.drawImage(im, f[1], f[2], f[3], f[4], x, y, f[3] * q, f[4] * q);
+    if ('close' in im) im.close();
+    // 캔버스째로 두고 쓰면 그릴 때마다 덤으로 드는 일이 커서, 바뀌지 않는 그림으로 굳혀 둔다
+    const still = await createImageBitmap(c); c.width = c.height = 0;
+    hot.get(name)?.c.close(); hot.set(name, { c: still, q, at });
+  }));
+}
+/** 싸움이 끝나면 풀어 둔 그림을 비운다. close 를 불러야 메모리를 바로 돌려준다 */
+export function cool() { for (const h of hot.values()) h.c.close(); hot.clear(); if (wall) for (const c of wall.cols) c.close(); wall = null; }
+
 /**
  * 그림을 조용히 미리 받아 둔다. 적은 차례대로 받는다.
  * @param {string[]} files @param {boolean} [soon] 곧 쓸 그림이면 참. 먼저 줄 서 있던 그림들보다 앞에 세운다
@@ -168,8 +209,9 @@ export function ready(name, i) { const f = frame(name, i); return !!f && images.
  */
 export function draw(ctx, name, i, x, y, k, o) {
   const f = frame(name, i); if (!f) return;
-  const sheet = /** @type {string} */ (atlas.sheets[f[0]]), im = images.get(sheet);
+  const sheet = /** @type {string} */ (atlas.sheets[f[0]]), h = hot.get(sheet), spot = h?.at.get(f), im = h && spot ? h.c : images.get(sheet);
   if (!im) { image(sheet, false); return; }
+  const q = h && spot ? h.q : 1, u = spot ? spot[0] : f[1], v = spot ? spot[1] : f[2], uw = f[3] * q, vh = f[4] * q;
   const kx = k * (o?.sx ?? 1) * (o?.flip ? -1 : 1), ky = k * (o?.sy ?? 1);
   const a = o?.alpha ?? 1; if (a <= 0) return;
   if (a < 1) ctx.globalAlpha = a;
@@ -177,16 +219,50 @@ export function draw(ctx, name, i, x, y, k, o) {
     // 발 디딘 자리에서 lift 만큼 위에 있는 점을 가운데로 돌린다
     const lift = o.lift ?? 0;
     ctx.save(); ctx.translate(x, y - lift * ky); ctx.rotate(o.rot); ctx.scale(kx, ky);
-    ctx.drawImage(im, f[1], f[2], f[3], f[4], -f[5], lift - f[6], f[3], f[4]);
+    ctx.drawImage(im, u, v, uw, vh, -f[5], lift - f[6], f[3], f[4]);
     ctx.restore();
   } else if (kx < 0) {
     ctx.translate(x, y); ctx.scale(kx, ky);
-    ctx.drawImage(im, f[1], f[2], f[3], f[4], -f[5], -f[6], f[3], f[4]);
+    ctx.drawImage(im, u, v, uw, vh, -f[5], -f[6], f[3], f[4]);
     ctx.scale(1 / kx, 1 / ky); ctx.translate(-x, -y);
   } else {
-    ctx.drawImage(im, f[1], f[2], f[3], f[4], x - f[5] * kx, y - f[6] * ky, f[3] * kx, f[4] * ky);
+    ctx.drawImage(im, u, v, uw, vh, x - f[5] * kx, y - f[6] * ky, f[3] * kx, f[4] * ky);
   }
   if (a < 1) ctx.globalAlpha = 1;
+}
+
+/**
+ * 싸움 화면의 배경을 미리 다 칠해 둔 것. 화면과 같은 화소로, 화면 높이만큼 칠해 둔 조각들이다.
+ * @type {{ scene: string, s: number, gy: number, H: number, dpr: number, x: number[], cols: ImageBitmap[] }|null}
+ */
+let wall = null;
+/** 화면이 흔들려도 위아래에 빈 줄이 보이지 않게 더 칠해 두는 높이 */
+const SPARE = 8;
+/**
+ * 배경을 화면 크기로 미리 칠해 둔다. 배경은 화면을 통째로 덮어서, 싸우는 동안 한 장마다 늘이고 뒤집어 그리면 다른 것을 모두 합친 것만큼 무겁다.
+ * @param {string} scene @param {number} s @param {number} gy @param {number} H @param {number} dpr
+ */
+export async function pave(scene, s, gy, H, dpr) {
+  const b = atlas.bg[scene]; if (!b || (wall && wall.scene === scene && wall.s === s && wall.gy === gy && wall.H === H && wall.dpr === dpr)) return;
+  const k = s / atlas.px, x = [...b.tiles.map((_, i) => Math.round(i * b.tile * k * dpr)), Math.round(b.w * k * dpr)];
+  const cols = await Promise.all(b.tiles.map(async (name, i) => {
+    const im = await unpack(name), c = document.createElement('canvas'); c.width = Math.max(1, (x[i + 1] ?? 0) - (x[i] ?? 0)); c.height = Math.round((H + SPARE * 2) * dpr);
+    const g = c.getContext('2d'); if (!g) throw new Error('이 브라우저에서는 그림을 그릴 수 없습니다');
+    g.imageSmoothingQuality = 'high'; g.setTransform(dpr, 0, 0, dpr, 0, SPARE * dpr);
+    column(g, im, b, 0, c.width / dpr, k, gy, H);
+    if ('close' in im) im.close();
+    const still = await createImageBitmap(c); c.width = c.height = 0; return still;
+  }));
+  if (wall) for (const c of wall.cols) c.close();
+  wall = { scene, s, gy, H, dpr, x, cols };
+}
+/** 미리 칠해 둔 배경을 그대로 옮겨 찍는다. 화소를 맞춰 찍어야 늘이는 일이 생기지 않는다 @param {CanvasRenderingContext2D} ctx @param {string} scene @param {number} camX @param {number} s @param {number} gy @param {number} W @param {number} H @param {number} dpr @returns {boolean} 지금 화면에 맞는 배경이 있었는가 */
+export function drawWall(ctx, scene, camX, s, gy, W, H, dpr) {
+  const b = atlas.bg[scene], w = wall; if (!b || !w || w.scene !== scene || w.s !== s || w.gy !== gy || w.H !== H || w.dpr !== dpr) return false;
+  const was = ctx.getTransform(), left = Math.round((W / 2 + (b.x0 - camX) * s) * dpr), wide = W * dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, Math.round(was.f));
+  for (let i = 0; i < w.cols.length; i++) { const c = /** @type {ImageBitmap} */ (w.cols[i]), x = left + (w.x[i] ?? 0); if (x < wide && x + c.width > 0) ctx.drawImage(c, x, -Math.round(SPARE * dpr)); }
+  ctx.setTransform(was); return true;
 }
 
 /** 배경 그림의 맨 아래 몇 줄에는 구운 땅의 끝이 걸려서 까만 자국이 있다. 그 줄들은 빼고 그린다. 그대로 그리면 화면 아래쪽에 가로로 긴 얼룩이 줄지어 보인다 */
@@ -199,24 +275,27 @@ const TRIM = 12;
  */
 export function drawBg(ctx, scene, camX, s, gy, W, H, x0 = 0, x1 = W) {
   const b = atlas.bg[scene]; if (!b) return;
-  const k = s / atlas.px, top = gy - (b.h - b.floor) * k, tall = (b.h - TRIM) * k, bottom = top + tall;
-  const left = W / 2 + (b.x0 - camX) * s;
+  const k = s / atlas.px, left = W / 2 + (b.x0 - camX) * s;
   for (let i = 0; i < b.tiles.length; i++) {
     const x = Math.floor(left + i * b.tile * k), w = Math.ceil(Math.min(b.tile, b.w - i * b.tile) * k) + 1;
     if (x > x1 || x + w < x0) continue;
     const name = /** @type {string} */ (b.tiles[i]), im = images.get(name);
     if (!im) { image(name, false); continue; }
-    ctx.drawImage(im, 0, 0, im.width, im.height - TRIM, x, top, w, tall);
-    const strip = Math.min(im.height, 256), sh = strip * k;
-    for (let y = top, n = 0; y > 0; y -= sh, n++) {
-      // 위로 한 번씩 뒤집어 가며 잇는다
-      ctx.save(); ctx.translate(x, y); ctx.scale(1, n % 2 ? 1 : -1);
-      ctx.drawImage(im, 0, 0, im.width, strip, 0, n % 2 ? -sh : 0, w, sh); ctx.restore();
-    }
-    for (let y = bottom, n = 0; y < H; y += sh, n++) {
-      ctx.save(); ctx.translate(x, y); ctx.scale(1, n % 2 ? 1 : -1);
-      ctx.drawImage(im, 0, im.height - TRIM - strip, im.width, strip, 0, n % 2 ? 0 : -sh, w, sh); ctx.restore();
-    }
+    column(ctx, im, b, x, w, k, gy, H);
+  }
+}
+/** 배경 그림 한 조각을 화면 위에서 아래까지 그린다 @param {CanvasRenderingContext2D} ctx @param {ImageBitmap|HTMLImageElement} im @param {Bg} b @param {number} x @param {number} w @param {number} k @param {number} gy @param {number} H */
+function column(ctx, im, b, x, w, k, gy, H) {
+  const top = gy - (b.h - b.floor) * k, tall = (b.h - TRIM) * k, strip = Math.min(im.height, 256), sh = strip * k;
+  ctx.drawImage(im, 0, 0, im.width, im.height - TRIM, x, top, w, tall);
+  for (let y = top, n = 0; y > -SPARE; y -= sh, n++) {
+    // 위로 한 번씩 뒤집어 가며 잇는다
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, n % 2 ? 1 : -1);
+    ctx.drawImage(im, 0, 0, im.width, strip, 0, n % 2 ? -sh : 0, w, sh); ctx.restore();
+  }
+  for (let y = top + tall, n = 0; y < H + SPARE; y += sh, n++) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, n % 2 ? 1 : -1);
+    ctx.drawImage(im, 0, im.height - TRIM - strip, im.width, strip, 0, n % 2 ? 0 : -sh, w, sh); ctx.restore();
   }
 }
 

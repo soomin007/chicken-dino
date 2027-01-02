@@ -33,6 +33,7 @@ import { rng } from './rng.js';
  * @property {Breed[]} belly    구렁이가 삼킨 알
  * @property {number} acc       동작마다 쌓는 값. 오소리가 다음 지렁이를 먹을 때까지, 구렁이가 다음에 조일 때까지, 우두머리가 맞은 만큼, 폴리시가 더 달릴 거리
  * @property {number[]} mark    폴리시가 이번에 내달리며 들이받은 천적들
+ * @property {boolean} extra   닭장에서 보낸 것이 아니라 알에서 깨어났거나 놀라서 뛰쳐나온 닭인가. 이런 닭은 보낼 수 있는 닭의 수에 들지 않는다
  * @property {number} daze      차여서 날아간 천적이 떨어진 뒤 나가떨어져 있을 시간
  * @property {boolean} gone
  *
@@ -134,7 +135,7 @@ export function step(s, input) {
 
 /** 지금 이 닭을 보낼 수 있는가 @param {Battle} s @param {Breed} breed */
 export function canSend(s, breed) {
-  return s.mods.breeds.includes(breed) && s.waits[breed] <= 0 && s.feed >= BREEDS[breed].cost && birds(s) < s.mods.most;
+  return s.mods.breeds.includes(breed) && s.waits[breed] <= 0 && s.feed >= BREEDS[breed].cost && sentOut(s) < s.mods.most;
 }
 
 /** 모이통을 한 번 더 키우는 데 드는 모이. 더 키울 수 없으면 0 @param {Battle} s */
@@ -150,8 +151,8 @@ function growBin(s) {
   s.events.push({ type: 'grow', x: s.coop.x, n: s.bin });
 }
 
-/** @param {Battle} s */
-function birds(s) { let n = 0; for (const u of s.units) if (u.side === 'us' && !u.gone && u.state !== 'flee') n++; return n; }
+/** 닭장에서 보내서 나가 있는 닭의 수. 한도(mods.most)에는 이것만 걸린다. 알에서 깨어난 닭은 세지 않는다 [사용자 2027-01-02: 깨어난 닭까지 세면 후반에 할 것이 없다] @param {Battle} s */
+export function sentOut(s) { let n = 0; for (const u of s.units) if (u.side === 'us' && !u.extra && !u.gone && u.state !== 'flee') n++; return n; }
 
 /** @param {Battle} s @param {Breed} breed */
 function send(s, breed) {
@@ -168,7 +169,7 @@ function isBird(u) { return u.side === 'us'; }
 function spawn(s, side, kind, x, form) {
   const hp = side === 'us' ? BREEDS[/** @type {Breed} */ (kind)].hp : Math.round(FOES[/** @type {FoeKind} */ (kind)].hp * s.stage.tough);
   /** @type {Unit} */
-  const u = { id: s.nextId++, side, kind, form, x, row: s.rand() * 2 - 1, hp, max: hp, state: 'walk', st: 0, face: side === 'us' ? 1 : -1, done: false, done2: false, egg: 0, layT: 0, push: 0, hold: 0, by: 0, belly: [], acc: 0, mark: [], daze: 0, gone: false };
+  const u = { id: s.nextId++, side, kind, form, x, row: s.rand() * 2 - 1, hp, max: hp, state: 'walk', st: 0, face: side === 'us' ? 1 : -1, done: false, done2: false, egg: 0, layT: 0, push: 0, hold: 0, by: 0, belly: [], acc: 0, mark: [], extra: false, daze: 0, gone: false };
   s.units.push(u);
   return u;
 }
@@ -221,7 +222,7 @@ function rush(s, dt) {
   if (r.gap > 0) return;
   // 한 마리씩 줄줄이 나온다. 보낼 수 있는 닭의 수와 상관없이 나온다
   r.gap = RUSH.gap; r.left--;
-  const u = spawn(s, 'us', 'chick', s.coop.x + 2.2, s.mods.form.chick);
+  const u = spawn(s, 'us', 'chick', s.coop.x + 2.2, s.mods.form.chick); u.extra = true;
   s.events.push({ type: 'out', x: u.x, kind: 'chick', id: u.id });
 }
 
@@ -315,7 +316,7 @@ function hatch(s, e) {
   e.gone = true;
   const f = e.by ? unitOf(s, e.by) : null;
   if (f) { f.egg = 0; f.face = -1; f.daze = 0; go(f, 'stun'); }
-  const u = spawn(s, 'us', e.breed, Math.min(s.den.x - DEN_R, e.x), Math.min(2, s.mods.form[e.breed] + 1));
+  const u = spawn(s, 'us', e.breed, Math.min(s.den.x - DEN_R, e.x), Math.min(2, s.mods.form[e.breed] + 1)); u.extra = true;
   go(u, 'pop');
   s.events.push({ type: 'hatch', x: u.x, kind: e.breed, n: u.form, id: u.id });
 }

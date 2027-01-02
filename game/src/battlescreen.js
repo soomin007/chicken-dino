@@ -1,11 +1,11 @@
 // @ts-check
 // 싸움 화면. 규칙을 돌리고, 조작을 받고, 위쪽의 막대와 아래쪽의 단추를 그 상태에 맞춘다.
 import { el, button, pressButton, put, words, icon, at, TOUCH } from './dom.js';
-import { createView } from './battleview.js';
-import { createBattle, step, canSend, growCost, canGrow } from './sim/battle.js';
+import { createView, unitOf, sharp } from './battleview.js';
+import { createBattle, step, canSend, growCost, canGrow, sentOut } from './sim/battle.js';
 import { TICK, BREEDS, BREED_ORDER, FOES, STAGES, RUSH, bonesFor, keepBones } from './sim/data.js';
 import { save, store } from './save.js';
-import { fetchAll, filesFor, thumb, badge, UI_BATTLE } from './assets.js';
+import { fetchAll, filesFor, bake, cool, thumb, badge, UI_BATTLE } from './assets.js';
 import { roosterMask, battleLooks, ownerOf, coopLook } from './looks.js';
 import { openSettings } from './settings.js';
 import { openDex } from './dex.js';
@@ -69,6 +69,8 @@ const KEEP_HINT = { id: 'l-keep', text: '알을 빼앗겼어요! [빼앗긴 알�
 /** 그 천적이 판에 나와 있는가 @param {Battle} b @param {import('./sim/data.js').FoeKind} kind @param {string} [state] */
 const has = (b, kind, state) => b.units.some((u) => u.kind === kind && !u.gone && (!state || u.state === state));
 
+/** 어느 싸움에나 나오는 소품 */
+const PROPS = ['egg.', 'patch.', 'fx.', 'worm.', 'bone.', 'coop.', 'den.', 'denIn.'];
 /** 닭을 보내는 딱지의 칸 수. 닭이 늘어도 칸의 자리는 바뀌지 않는다 */
 const SLOTS = 5;
 
@@ -80,7 +82,10 @@ const SLOTS = 5;
 export async function openBattle(root, index, onDone) {
   const stage = /** @type {import('./sim/data.js').Stage} */ (STAGES[index]);
   const mask = roosterMask(save.owned);
-  await fetchAll([...filesFor(battleLooks(stage, save.owned), [stage.scene]), ...UI_BATTLE]);
+  const looks = battleLooks(stage, save.owned), files = filesFor([...looks, ...PROPS], [stage.scene]);
+  await fetchAll([...files, ...UI_BATTLE]);
+  const melt = () => bake(files, unitOf(root.clientWidth, root.clientHeight) * sharp());
+  await melt();
   save.runs++; store();
   const b = createBattle(stage, save.owned, save.runs * 7919 + index * 31 + 1);
   // 확인용: 주소에 ?bot=full 을 붙이면 프로그램이 대신 싸우고, ?speed=4 를 붙이면 빨리 감는다. ?look=fox 를 붙이면 화면이 맨 앞의 여우를 따라간다(front 는 아무 천적이나, coop 은 닭장 앞)
@@ -113,7 +118,7 @@ export async function openBattle(root, index, onDone) {
   const hopes = hope.length ? put(el('p', 'hopes'), '이기면', put(el('span', 'bones'), ...hope)) : null; hopes?.setAttribute('role', 'img');
   const lost = put(el('p', 'lost'), '빼앗긴 알 ', lostN); lost.hidden = !stage.eggs;
   const headsN = el('b', '', '0');
-  /** 싸움터에 나와 있는 닭의 수. 닭장 막대 아래에 늘 보인다 */
+  /** 닭장에서 보내서 나가 있는 닭의 수. 닭장 막대 아래에 늘 보인다 */
   const heads = put(el('p', 'heads'), '닭 ', headsN, ' / ' + b.mods.most);
   const hud = put(el('header', 'hud'), ours.box, mini, theirs.box, pauseBtn, heads, lost, hopes);
   const hint = el('p', 'hint'); hint.setAttribute('role', 'status'); hint.hidden = true;
@@ -160,7 +165,10 @@ export async function openBattle(root, index, onDone) {
   root.replaceChildren(screen);
 
   const view = createView(world, miniArt);
-  view.setMask(mask); view.setCoop(coopLook(save.owned)); view.resize(); view.jump(b); dbg.cam = view.cam;
+  view.setMask(mask); view.setCoop(coopLook(save.owned)); view.resize(); view.jump(b);
+  await view.warm({ us: looks.filter((l) => l.split('.')[0] in BREEDS).map((l) => l.slice(0, -1)), them: looks.filter((l) => l.split('.')[0] in FOES).flatMap((l) => (l === 'snake.' ? ['snake.0', 'snake.1', 'snake.2'] : l.slice(0, -1))), eggs: b.mods.breeds });
+  await view.pave(stage.scene);
+  dbg.cam = view.cam;
 
   // 조작
   /** @type {'intro'|'play'|'paused'|'over'|'closed'} */
@@ -215,7 +223,8 @@ export async function openBattle(root, index, onDone) {
   });
   mini.addEventListener('pointermove', (e) => { if (e.pointerId === looker) lookAt(e); });
   for (const type of /** @type {const} */ (['pointerup', 'pointercancel', 'lostpointercapture'])) mini.addEventListener(type, (e) => { if (e.pointerId === looker) lookEnd(); });
-  const onResize = () => view.resize();
+  /** @type {number|undefined} */ let melting;
+  const onResize = () => { view.resize(); clearTimeout(melting); melting = window.setTimeout(() => { if (mode !== 'closed') { melt(); view.pave(stage.scene); } }, 300); };
   window.addEventListener('resize', onResize);
   const onHide = () => { if (document.hidden) { sound.awake(false); if (mode === 'play') pause(); } else sound.awake(true); };
   document.addEventListener('visibilitychange', onHide);
@@ -295,8 +304,8 @@ export async function openBattle(root, index, onDone) {
     sync('full', b.feed >= b.cap - 0.5 ? '1' : '', (v) => feed.classList.toggle('full', !!v));
     sync('gc', String(growCost(b)), (v) => { growBtn.hidden = v === '0'; growN.textContent = v; growBtn.setAttribute('aria-label', `모이통 키우기, 모이 ${v}`); });
     sync('go', canGrow(b) ? '1' : '', (v) => growBtn.classList.toggle('ready', !!v));
-    let n = 0; for (const u of b.units) if (u.side === 'us' && u.state !== 'flee') n++;
-    // 알에서 깨어난 닭은 한도를 넘어서도 싸운다. 한도는 닭장에서 새로 보낼 때에만 걸린다
+    // 규칙이 한도에 거는 것과 같은 수를 보인다. 알에서 깨어난 닭은 들지 않는다
+    const n = sentOut(b);
     sync('heads', String(n), (v) => { headsN.textContent = v; });
     sync('heads-full', n >= b.mods.most ? '1' : '', (v) => heads.classList.toggle('full', !!v));
     sync('flock', n >= b.mods.most ? '닭이 가득 나와 있어서 더 못 보내요' : '', (v) => { flock.textContent = v; });
@@ -319,10 +328,27 @@ export async function openBattle(root, index, onDone) {
 
   /** 졌을 때 화면을 닭장 쪽으로 옮기는 데 쓴다: 지난 시간과 떠난 자리 */
   let overT = 0, overFrom = 0;
+  /** 요즘 그린 화면 사이의 시간(ms). 오래 느리면 덜 촘촘하게 그린다 @type {number[]} */ const pace = [];
+  /** 마지막으로 낮추기 전의 촘촘함과 그때의 속도. 낮춰도 빨라지지 않으면 되돌린다 @type {{ to: number, mid: number }|null} */ let eased = null;
+  /** 더 낮춰 볼 것인가 */ let trying = true;
+  /**
+   * 한 장에 걸린 시간을 적고, 아흔 장의 가운데 값이 26ms 를 넘으면 한 단계 낮춘다. 한두 번 끊긴 것으로는 낮추지 않는다.
+   * 낮췄는데도 빨라지지 않으면 기기가 1초에 30장으로 묶어 둔 것이다(아이폰의 저전력 모드). 그때는 흐리게 그릴 이유가 없으니 되돌리고 그만둔다.
+   * @param {number} ms
+   */
+  function watch(ms) {
+    if (!trying || pace.push(ms) < 90) return;
+    const mid = pace.sort((p, q) => p - q)[45] ?? 0; pace.length = 0;
+    if (eased && mid > eased.mid * 0.92) { view.ease(eased.to); eased = null; trying = false; }
+    else if (mid > 26 && mid < 200 && sharp() > 1) eased = { to: view.ease(), mid };
+    else return;
+    view.pave(stage.scene);
+  }
   /** @param {number} now */
   function tick(now) {
     if (mode === 'closed') return;
     raf = requestAnimationFrame(tick);
+    if (mode === 'play') watch(now - last);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (mode === 'intro') {
       // 굴에서 닭장까지 한 번 훑어 보여 준다
@@ -354,7 +380,7 @@ export async function openBattle(root, index, onDone) {
   }
 
   function close() {
-    mode = 'closed'; cancelAnimationFrame(raf); for (const t of timers) clearTimeout(t);
+    mode = 'closed'; cancelAnimationFrame(raf); clearTimeout(melting); cool(); for (const t of timers) clearTimeout(t);
     sound.music(null);
     window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp);
     window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onHide);

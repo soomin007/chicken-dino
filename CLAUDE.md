@@ -20,6 +20,7 @@
   시작하는 데 필요한 파일을 더하거나 뺐으면 `node scripts/stuck.mjs`도 돌린다. 파일이 하나씩 안 올 때 게임이 그래도 시작하는지, 안내하는 글이 뜨는지 본다.
   닭이나 천적을 고쳤으면 `ONLY=chick node scripts/play.mjs`처럼 닭 한 종류만 보내 본다. `npm run serve`로 직접 해 볼 수 있다.
   잠깐 스쳐 가는 몸짓(감기, 삼키기, 내달리기)은 `node scripts/shot.mjs st-`가 그 순간에 규칙을 멈춰 세우고 찍는다.
+  그리는 코드를 고쳤으면 `node scripts/smooth.mjs 7 4`와 `GPU=0 node scripts/smooth.mjs 7 3`으로 끊기는지 잰다. 밸런스를 고쳤으면 `node scripts/balance.mjs`로 할 일이 없는 시간과 승부가 정해지는 때를 본다.
   소리를 건드렸으면 `node scripts/sfxlevel.mjs`(효과음), `node scripts/soundlevel.mjs`(이야기), `node scripts/musiclevel.mjs`(배경음악의 크기와 이음매)로 잰다.
   배경음악은 `python -I -X utf8 scripts/music.py`가 자른다. 원곡은 `scripts/out/music/`에 있고 저장소에는 넣지 않는다.
 - 저장소는 2027-01-01에 공개했고 게임은 https://soomin007.github.io/chicken-dino/ 에 올라가 있다. "공개하고 올려줘." [사용자 2027-01-01]

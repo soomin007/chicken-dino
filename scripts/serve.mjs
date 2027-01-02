@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = fileURLToPath(new URL('../game/', import.meta.url));
+/** DIR=폴더 를 주면 그 폴더를 내보낸다. 고치기 전의 게임과 비교해서 잴 때 쓴다 */
+const ROOT = process.env.DIR ? normalize(process.env.DIR) : fileURLToPath(new URL('../game/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff': 'font/woff' };
 
 /** @param {number} port @returns {Promise<import('node:http').Server>} */
