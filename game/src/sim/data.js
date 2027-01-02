@@ -254,13 +254,21 @@ export function modsOf(owned) {
 }
 
 /**
- * 이겼을 때 받는 뼈. 처음 이긴 판은 알을 지킨 만큼 더 받고, 다시 하는 판은 하나만 받는다.
- * @param {Stage} stage @param {number} lost 천적에게 빼앗긴 알 @param {boolean} first
+ * 알을 지켜서 더 받는 뼈를 정하는 기준. 깨운 알과 빼앗긴 알을 더한 것 가운데 빼앗긴 알이 all 이하이면 다 받고, some 이하이면 하나 덜 받는다.
+ * 전에는 빼앗긴 알의 개수(0개, 2개 이하)로 정했다. 판마다 나오는 알이 일곱 개에서 아흔다섯 개까지 달라서, 뒤쪽 판에서는 아무도 받지 못했다 [사용자 2027-01-02: 비율로 바꾸기로 함]
  */
-export function bonesFor(stage, lost, first) {
-  if (!first) return 1;
-  const keep = lost === 0 ? stage.bones.keep : lost <= 2 ? Math.max(0, stage.bones.keep - 1) : 0;
-  return stage.bones.win + keep;
+export const KEEP = { all: 0.2, some: 0.5 };
+/** 알을 지켜서 더 받는 뼈 @param {Stage} stage @param {number} lost 천적에게 빼앗긴 알 @param {number} woken 수탉이 깨운 알 */
+export function keepBones(stage, lost, woken) {
+  const part = lost / Math.max(1, lost + woken);
+  return part <= KEEP.all ? stage.bones.keep : part <= KEEP.some ? Math.max(0, stage.bones.keep - 1) : 0;
+}
+/**
+ * 이겼을 때 받는 뼈. 다시 이긴 판은 하나만 받는데, 전보다 알을 잘 지켰으면 전에 못 받은 만큼을 마저 받는다.
+ * @param {Stage} stage @param {number} lost @param {number} woken @param {boolean} first 처음 이겼는가 @param {number} [got] 이 판에서 알을 지켜서 이미 받은 뼈
+ */
+export function bonesFor(stage, lost, woken, first, got = 0) {
+  return (first ? stage.bones.win : 1) + Math.max(0, keepBones(stage, lost, woken) - got);
 }
 
 /** 이 판에 나오는 천적들. 굴을 고를 때 얼굴을 보여 주고, 싸움에 쓸 그림을 받는 데 쓴다 @param {Stage} stage @returns {FoeKind[]} */

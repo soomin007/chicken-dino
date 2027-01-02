@@ -3,11 +3,12 @@
 import { el, button, pressButton, put, words, icon, at, TOUCH } from './dom.js';
 import { createView } from './battleview.js';
 import { createBattle, step, canSend, growCost, canGrow } from './sim/battle.js';
-import { TICK, BREEDS, BREED_ORDER, FOES, STAGES, RUSH, bonesFor } from './sim/data.js';
+import { TICK, BREEDS, BREED_ORDER, FOES, STAGES, RUSH, bonesFor, keepBones } from './sim/data.js';
 import { save, store } from './save.js';
 import { fetchAll, filesFor, thumb, badge, UI_BATTLE } from './assets.js';
 import { roosterMask, battleLooks, ownerOf, coopLook } from './looks.js';
 import { openSettings } from './settings.js';
+import { openDex } from './dex.js';
 import * as sound from './sound.js';
 
 /**
@@ -63,6 +64,8 @@ const ANY_HINTS = [
   { id: 'u-giant', text: '큰 닭은 느릿느릿 걷지만 [맞아도 밀려나지 않아요.] 구렁이도 큰 닭은 [감지 못한답니다.]', when: (b) => b.units.some((u) => u.kind === 'giant'), ttl: 9 },
   { id: 'u-polish', text: '폴리시는 깃털이 눈을 가려서 잘 놀라요. 맞거나 수탉이 울면 [앞으로 냅다 내달려서] 지나가는 천적을 [모조리 들이받는답니다.]', when: (b) => b.units.some((u) => u.kind === 'polish'), ttl: 11 },
 ];
+/** 알을 지키면 뼈를 더 받는다는 것을, 처음 알을 빼앗겼을 때 알린다. 더 받을 뼈가 남은 판에서만 나온다 @type {Hint} */
+const KEEP_HINT = { id: 'l-keep', text: '알을 빼앗겼어요! [빼앗긴 알이 적을수록] [이겼을 때 뼈를 더 찾는답니다.] [지금 이기면 더 찾을 뼈는] [오른쪽 위에서 볼 수 있어요.]', when: (b) => b.lost > 0, ttl: 10 };
 /** 그 천적이 판에 나와 있는가 @param {Battle} b @param {import('./sim/data.js').FoeKind} kind @param {string} [state] */
 const has = (b, kind, state) => b.units.some((u) => u.kind === kind && !u.gone && (!state || u.state === state));
 
@@ -105,11 +108,14 @@ export async function openBattle(root, index, onDone) {
   const pauseBtn = pressButton('icon-btn', () => pause());
   pauseBtn.append(icon('pause')); pauseBtn.setAttribute('aria-label', '잠깐 멈추기');
   const lostN = el('b', '', '0');
+  // 알을 지켜서 더 받을 수 있는 뼈를 그 아래에 늘어놓는다. 알을 많이 빼앗기면 빛이 바래고, 알을 깨워서 만회하면 다시 밝아진다. 전에 이미 받은 뼈는 빼고 보인다
+  const got = save.wins[stage.id] ? save.kept[stage.id] ?? 0 : 0, hope = Array.from({ length: Math.max(0, stage.bones.keep - got) }, () => thumb('bone.it', 0, 25));
+  const hopes = hope.length ? put(el('p', 'hopes'), '이기면', put(el('span', 'bones'), ...hope)) : null; hopes?.setAttribute('role', 'img');
   const lost = put(el('p', 'lost'), '빼앗긴 알 ', lostN); lost.hidden = !stage.eggs;
   const headsN = el('b', '', '0');
   /** 싸움터에 나와 있는 닭의 수. 닭장 막대 아래에 늘 보인다 */
   const heads = put(el('p', 'heads'), '닭 ', headsN, ' / ' + b.mods.most);
-  const hud = put(el('header', 'hud'), ours.box, mini, theirs.box, pauseBtn, heads, lost);
+  const hud = put(el('header', 'hud'), ours.box, mini, theirs.box, pauseBtn, heads, lost, hopes);
   const hint = el('p', 'hint'); hint.setAttribute('role', 'status'); hint.hidden = true;
   const card = put(el('div', 'card'), el('h2', '', stage.name), el('p', '', owner + ' 굴을 무너뜨리면 이겨요'));
   const stageBox = put(el('div', 'stage'), world, hud, hint, card);
@@ -230,6 +236,7 @@ export async function openBattle(root, index, onDone) {
     view.onEvent(ev, b);
     switch (ev.type) {
       case 'send': sound.play('send'); break;
+      case 'spawn': if (ev.kind && !save.met[ev.kind]) { save.met[ev.kind] = true; store(); } break;
       case 'rush': flags.rush = true; sound.play('rush'); ours.box.classList.remove('bump'); void ours.box.offsetWidth; ours.box.classList.add('bump'); break;
       case 'out': sound.play('cheep'); break;
       case 'hit': sound.play(ev.kind && ev.kind in FOES ? (ev.n === 1 ? 'tink' : 'peck') : 'bite'); break;
@@ -259,7 +266,7 @@ export async function openBattle(root, index, onDone) {
   }
 
   // 안내 문구
-  const hints = [...(HINTS[stage.id] ?? []), ...ANY_HINTS];
+  const hints = [...(HINTS[stage.id] ?? []), ...(hope.length ? [KEEP_HINT] : []), ...ANY_HINTS];
   /** @type {{ h: Hint, age: number }|null} */ let cur = null;
   let hintGap = 0.4;
   /** @param {number} dt */
@@ -294,6 +301,7 @@ export async function openBattle(root, index, onDone) {
     sync('heads-full', n >= b.mods.most ? '1' : '', (v) => heads.classList.toggle('full', !!v));
     sync('flock', n >= b.mods.most ? '닭이 가득 나와 있어서 더 못 보내요' : '', (v) => { flock.textContent = v; });
     sync('lost', String(b.lost), (v) => { lostN.textContent = v; });
+    if (hopes) sync('hope', String(Math.max(0, keepBones(stage, b.lost, b.woken) - got)), (v) => { hope.forEach((h, i) => h.classList.toggle('faded', i >= Number(v))); hopes.setAttribute('aria-label', `지금 이기면 더 찾는 뼈 ${v}개`); });
     for (const x of birds) {
       const st = BREEDS[x.breed];
       sync('w' + x.breed, Math.min(1, Math.max(0, b.waits[x.breed] / st.wait)).toFixed(2), (v) => { x.btn.style.setProperty('--w', v); });
@@ -374,7 +382,10 @@ export async function openBattle(root, index, onDone) {
     mode = 'paused'; lookEnd(); keys.left = keys.right = false; pads.clear(); mvL.classList.remove('held'); mvR.classList.remove('held');
     // 설정 창이 떠 있는 동안에는 멈춤 화면을 치워 두었다가, 창을 닫으면 다시 보인다
     const set = button('ghost', '설정', () => { sound.play('tap'); sheet.hidden = true; openSettings(root, { onClose: () => { sheet.hidden = false; set.focus({ preventScroll: true }); } }); });
-    showSheet('잠깐 쉬어 가요', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), set]);
+    // 도감은 지금 싸움터에 나와 있는 천적 가운데 가장 나중에 만나는 것을 펼쳐 놓고 연다
+    const foe = /** @type {import('./sim/data.js').FoeKind[]} */ (Object.keys(FOES)).filter((k) => has(b, k)).pop();
+    const dex = button('ghost', '도감', () => { sound.play('tap'); sheet.hidden = true; openDex(root, { pick: foe, onClose: () => { sheet.hidden = false; dex.focus({ preventScroll: true }); } }); });
+    showSheet('잠깐 쉬어 가요', [], [button('primary', '계속 싸우기', resume), button('ghost', '처음부터 다시 싸우기', () => leave('again')), button('ghost', '지도로 나가기', () => leave('map')), dex, set]);
   }
   function resume() { if (mode !== 'paused') return; sheet.hidden = true; mode = 'play'; last = performance.now(); }
 
@@ -387,7 +398,7 @@ export async function openBattle(root, index, onDone) {
     sound.music(null);
     sound.play(won ? 'win' : 'lose');
     let gain = 0, first = false;
-    if (won) { first = !save.wins[stage.id]; gain = bonesFor(stage, b.lost, first); save.wins[stage.id] = true; save.bones += gain; store(); }
+    if (won) { first = !save.wins[stage.id]; gain = bonesFor(stage, b.lost, b.woken, first, got); save.wins[stage.id] = true; save.kept[stage.id] = Math.max(got, keepBones(stage, b.lost, b.woken)); save.bones += gain; store(); }
     timers.push(window.setTimeout(() => (won ? showWin(gain, first) : showLose()), 2000));
   }
 
@@ -396,15 +407,17 @@ export async function openBattle(root, index, onDone) {
     const list = el('ul', 'gains');
     /** @param {string} text @param {number} n */
     const row = (text, n) => { const li = put(el('li'), words('span', '', text)); if (n > 0) { const bones = el('span', 'bones'); for (let i = 0; i < n; i++) bones.append(thumb('bone.it', 0, 34)); li.append(bones); } list.append(li); };
+    const base = first ? stage.bones.win : 1, extra = gain - base;
+    row(first ? `굴을 무너뜨리고 [뼈 ${base}개를] 찾았어요.` : '또 이겨서 [뼈 1개를] 찾았어요.', base);
+    if (extra > 0) row(b.lost === 0 ? `알을 하나도 빼앗기지 않아서 [뼈 ${extra}개를] 더 찾았어요.` : `알을 ${b.lost}개 빼앗겼지만 [${b.woken}개를 깨워서] [뼈 ${extra}개를] 더 찾았어요.`, extra);
+    else if (hope.length && !keepBones(stage, b.lost, b.woken)) row(`깨운 알(${b.woken}개)보다 [빼앗긴 알(${b.lost}개)이] 많아서 [더 찾은 뼈는] 없어요.`, 0);
+    // 못 받은 뼈가 남았으면, 다시 싸워서 마저 받을 수 있다고 알린다
+    const again = extra < hope.length ? words('p', 'note', '이 굴에서 다시 이길 때 [알을 더 잘 지키면] [못 찾은 뼈를] 마저 찾을 수 있어요.') : null;
     if (first) {
-      row(`굴을 무너뜨리고 [뼈 ${stage.bones.win}개를] 찾았어요.`, stage.bones.win);
-      const extra = gain - stage.bones.win;
-      if (stage.eggs && extra > 0) row(b.lost === 0 ? `알을 하나도 빼앗기지 않아서 [뼈 ${extra}개를] 더 찾았어요.` : `알을 ${b.lost}개만 빼앗겨서 [뼈 ${extra}개를] 더 찾았어요.`, extra);
-      else if (stage.eggs && stage.bones.keep > 0) row(`알을 ${b.lost}개나 빼앗겨서 [더 찾은 뼈는] 없어요.`, 0);
       if (stage.gift) row(`${owner}가 숨겨 둔 [${BREEDS[stage.gift].name}의 알을] 되찾았어요. [닭장에서 깨울 수 있답니다.]`, 0);
-    } else row('또 이겨서 [뼈 1개를] 찾았어요.', 1);
+    }
     sound.play('bone');
-    showSheet(owner + ' 굴이 와르르 무너졌어요!', [list, index === STAGES.length - 1 && first ? words('p', 'note', '족제비네 집까지 무너뜨렸어요! [첫 층은 여기까지랍니다.] 더 깊은 층은 [아직 만드는 중이에요.]') : null],
+    showSheet(owner + ' 굴이 와르르 무너졌어요!', [list, again, index === STAGES.length - 1 && first ? words('p', 'note', '족제비네 집까지 무너뜨렸어요! [첫 층은 여기까지랍니다.] 더 깊은 층은 [아직 만드는 중이에요.]') : null],
       [button('primary', '닭장에서 뼈 쓰기', () => leave('shop')), button('ghost', '지도로 돌아가기', () => leave('map'))], 'glad');
   }
 

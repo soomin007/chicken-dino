@@ -1,6 +1,7 @@
 // 게임을 실제 브라우저에 띄워 화면을 찍고, 오류와 글씨 겹침을 잰다.
 //   node scripts/shot.mjs [장면 이름...]      장면 이름을 주지 않으면 모두 찍는다
 //   SHOT_OUT=폴더 로 그림을 둘 곳을 바꾼다. 기본은 scripts/out/shots/
+//   SHOT_PORT=4899 로 포트를 바꾼다. 다른 세션이 함께 돌리고 있을 때 쓴다
 // 게임은 가로 화면 하나만 쓴다. phone 은 폰을 세워 든 채라서 화면을 옆으로 돌려 그리는 경우이고, tall 은 세로로 긴 컴퓨터 창이다.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -9,11 +10,11 @@ import { stale } from './glyphs.mjs';
 
 const OUT = (process.env.SHOT_OUT ?? new URL('./out/shots/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')).replace(/\\/g, '/').replace(/\/?$/, '/');
 mkdirSync(OUT, { recursive: true });
-const PORT = 4873, KEY = 'chicken-dino-demo-1';
+const PORT = Number(process.env.SHOT_PORT ?? 4873), KEY = 'chicken-dino-demo-1';
 const SIZES = { phone: [390, 844], wide: [844, 390], small: [667, 375], tiny: [568, 320], desk: [1440, 900], tall: [800, 900] };
 const TOUCH = { phone: true, wide: true, small: true, tiny: true, desk: false, tall: false };
 const seenAll = { intro: true, 'y-move': true, 'y-send': true, 'y-goal': true, 'y-peck': true, 'y-full': true, 'm-egg': true, 'm-crow': true, 'm-steal': true, 'm-rest': true, 'm-down': true, 'w-fat': true,
-  'w-badger': true, 'w-eat': true, 's-coil': true, 's-gulp': true, 's-held': true, 'l-grow': true, 'f-bite': true, 'f-egg': true, 'b-many': true, 'h-boss': true, 'u-giant': true, 'u-polish': true, 'l-rush': true, 'l-look': true };
+  'w-badger': true, 'w-eat': true, 's-coil': true, 's-gulp': true, 's-held': true, 'l-grow': true, 'f-bite': true, 'f-egg': true, 'b-many': true, 'h-boss': true, 'u-giant': true, 'u-polish': true, 'l-rush': true, 'l-look': true, 'l-keep': true };
 /** 깊은 굴까지 간 사람의 저장. 이긴 굴의 수와 가진 것을 준다 @param {number} n @param {string[]} owned @param {object} [more] */
 const far = (n, owned, more = {}) => ({ wins: Object.fromEntries(['yard', 'mouth', 'worms', 'snake', 'long', 'fox', 'badger', 'home'].slice(0, n).map((k) => [k, true])), owned: Object.fromEntries(owned.map((k) => [k, true])), seen: seenAll, ...more });
 const KIT = ['chickTail', 'fighterTail', 'hen', 'run', 'giant', 'giantTail'], ALL = [...KIT, 'henTail', 'crowFar', 'dig', 'crowSoon', 'bin', 'trickle', 'sturdy', 'gate', 'polish', 'polishTail'];
@@ -143,6 +144,18 @@ const story = async (p, name, times) => {
 const saved = (p) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}'), KEY);
 /** 지금 화면에서 설정 창을 연다 @param {import('playwright').Page} p */
 const openSet = async (p) => { await p.getByRole('button', { name: '설정', exact: true }).click(); await p.waitForSelector('.settings'); await p.waitForTimeout(500); };
+/** 도감을 연다 @param {import('playwright').Page} p */
+const openBook = async (p) => { await p.getByRole('button', { name: '도감', exact: true }).click(); await p.waitForSelector('.dex'); await p.waitForTimeout(500); };
+/** 도감의 열 칸을 하나씩 집어 찍고, 쪽지의 글이 쪽지나 화면을 넘지 않는지 잰다 @param {import('playwright').Page} p @param {string} name */
+const leaf = async (p, name) => {
+  await openBook(p); const n = await p.locator('.dex .tile').count(), tall = new Set();
+  for (let i = 0; i < n; i++) {
+    await p.locator('.dex .tile').nth(i).tap(); await p.waitForTimeout(150); await p.screenshot({ path: `${OUT}${name}-${i}.png` });
+    const bad = await p.evaluate(measure); if (await p.evaluate(() => { const d = document.querySelector('.dex-detail'), t = d?.lastElementChild; return !!d && !!t && t.getBoundingClientRect().bottom > d.getBoundingClientRect().bottom - 4; })) bad.push('글이 쪽지 아래로 넘침'); if (bad.length) throw new Error(`${i}번째 칸: ${bad[0]}`);
+    tall.add(Math.round((await p.locator('.dex').boundingBox())?.height ?? 0));
+  }
+  if (tall.size > 1) throw new Error('집는 것마다 널판의 키가 달라짐: ' + [...tall].join(', '));
+};
 
 /**
  * 장면: 이름, 화면 크기, 미리 넣어 둘 저장, 주소 뒤에 붙일 것, 찍기 전에 할 일.
@@ -257,6 +270,29 @@ const SCENES = [
   { name: 'credits-wide', size: 'wide', save: { wins: { yard: true }, bones: 3, seen: { intro: true } }, run: async (p) => { await openSet(p); await p.locator('.set-credit').tap(); await p.waitForTimeout(500); } },
   { name: 'credits-tiny', size: 'tiny', save: { seen: { intro: true } }, run: async (p) => { await openSet(p); await p.locator('.set-credit').tap(); await p.waitForTimeout(500); } },
   { name: 'credits-desk', size: 'desk', save: { wins: { yard: true, mouth: true }, bones: 5, seen: { intro: true } }, run: async (p) => { await openSet(p); await p.click('.set-credit'); await p.waitForTimeout(500); } },
+  // 도감. 처음 온 사람(거의 다 그림자), 조금 한 사람, 다 만난 사람, 싸우다 멈춘 화면에서 연 것
+  { name: 'dex-new-tiny', size: 'tiny', main: true, run: async (p) => { await openBook(p); await p.locator('.dex .tile').nth(8).tap(); await p.waitForTimeout(300); } },
+  { name: 'dex-mid-wide', size: 'wide', main: true, save: far(3, ['chickTail', 'hen', 'run'], { bones: 2 }), run: async (p) => { await openBook(p); if ((await p.locator('.dex .tile.unmet').count()) !== 5) throw new Error('세 판을 이겼으면 그림자가 다섯이어야 함'); await p.locator('.dex .tile').nth(3).tap(); await p.waitForTimeout(300); } },
+  { name: 'dex-all-tiny', size: 'tiny', main: true, save: far(8, ALL), run: (p) => leaf(p, 'dex-all-tiny') },
+  { name: 'dex-all-wide', size: 'wide', main: true, save: far(8, ALL), run: (p) => leaf(p, 'dex-all-wide') },
+  { name: 'dex-all-desk', size: 'desk', main: true, save: far(8, ALL), run: async (p) => { await openBook(p); await p.locator('.dex .tile').nth(7).click(); await p.waitForTimeout(300); } },
+  { name: 'dex-all-tall', size: 'tall', main: true, save: far(8, ALL), run: async (p) => { await openBook(p); await p.locator('.dex .tile').nth(9).click(); await p.waitForTimeout(300); } },
+  { name: 'dex-all-phone', size: 'phone', main: true, save: far(8, ALL), run: async (p) => { await openBook(p); } },
+  // 구렁이를 처음 만난 싸움을 멈추고 연다. 구렁이가 펼쳐져 있어야 하고, Esc 를 누르면 도감만 닫히고 멈춤 화면으로 돌아와야 한다
+  { name: 'dex-fight-desk', size: 'desk', save: far(3, ['chickTail', 'fighterTail']), query: '?bot=full&speed=4', run: async (p) => {
+    await p.click('.go'); await p.waitForFunction(() => /** @type {any} */ (window).__dbg?.b.units.some((/** @type {any} */ u) => u.kind === 'snake'), null, { timeout: 30000 });
+    await p.click('.hud .icon-btn'); await openBook(p);
+    if (!((await p.textContent('.dex-detail h3')) ?? '').includes('구렁이')) throw new Error('싸움터에 나온 구렁이가 펼쳐져 있지 않음');
+    if (!(await saved(p)).met?.snake) throw new Error('만난 천적이 저장되지 않음');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    if (await p.locator('.dex').count()) throw new Error('Esc 로 도감이 닫히지 않음'); if (!(await p.locator('.result-title').isVisible())) throw new Error('멈춤 화면으로 돌아오지 않음');
+    await openBook(p);
+  } },
+  // 알을 처음 빼앗겼을 때의 안내와, 빼앗긴 알 옆의 뼈
+  { name: 'keep-tiny', size: 'tiny', save: far(1, ['chickTail'], { seen: { ...seenAll, 'l-keep': false } }), query: '?dbg', run: async (p) => { await fight(p, 2900); await p.evaluate(() => { const b = /** @type {any} */ (window).__dbg.b; b.lost = 2; b.woken = 3; }); await hintHas(p, '알을 빼앗겼어요'); await p.waitForTimeout(700); if ((await p.locator('.hopes .faded').count()) !== 1) throw new Error('다섯 가운데 둘을 빼앗겼으면 뼈 하나가 바래야 함'); } },
+  // 알을 많이 빼앗기고 이긴 화면과, 다시 이겨서 마저 받은 화면
+  { name: 'keep-none-tiny', size: 'tiny', save: far(5, ALL, { wins: { yard: true, mouth: true, worms: true } }), query: '?dbg&speed=2', run: async (p) => { await fight(p, 2900); await p.evaluate(() => { const b = /** @type {any} */ (window).__dbg.b; b.lost = 12; b.woken = 7; b.den.hp = 0; }); await p.waitForSelector('.battle .panel'); await p.waitForTimeout(700); const s = await saved(p); if (s.bones !== 3 || s.kept.snake !== 0) throw new Error(`뼈 3개, 지킨 뼈 0 이어야 하는데 ${s.bones}, ${s.kept.snake}`); } },
+  { name: 'keep-rest-wide', size: 'wide', save: far(8, ALL, { kept: { home: 1 } }), query: '?dbg', run: async (p) => { await fight(p, 2900); await p.evaluate(() => { const b = /** @type {any} */ (window).__dbg.b; b.lost = 7; b.woken = 70; b.den.hp = 0; }); await p.waitForSelector('.battle .panel'); await p.waitForTimeout(700); const s = await saved(p); if (s.bones !== 2 || s.kept.home !== 2) throw new Error(`뼈 2개, 지킨 뼈 2 여야 하는데 ${s.bones}, ${s.kept.home}`); } },
   { name: 'shop-wide', size: 'wide', save: { wins: { yard: true, mouth: true }, bones: 4, owned: { chickTail: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); } },
   { name: 'shop-tiny', size: 'tiny', save: { wins: { yard: true }, bones: 2, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); await p.locator('.tile').nth(1).tap(); await p.waitForTimeout(600); } },
   { name: 'shop-desk', size: 'desk', save: { wins: { yard: true, mouth: true, worms: true }, bones: 6, owned: { chickTail: true, run: true }, seen: { intro: true } }, run: async (p) => { await p.click('.shop-btn'); await p.waitForTimeout(900); await p.click('.tile.can'); await p.click('.buy'); await p.waitForTimeout(300); } },
@@ -356,7 +392,7 @@ const SCENES = [
 
 /** 화면에 보이는 글씨 상자들이 서로 겹치거나 게임 상자 밖으로 나갔는지 잰다 */
 const measure = () => {
-  const sel = '.tale, .skip, .logo, .tale-row .primary, .main-row button, .set-name, .set-state, .groove, .what, .who, .bar, .mini, .hud .icon-btn, .lost, .heads, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .title h1, .sub, .turn, .brief, .go, .result-title, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .shop-detail';
+  const sel = '.tale, .skip, .logo, .tale-row .primary, .main-row button, .set-name, .set-state, .groove, .what, .who, .bar, .mini, .hud .icon-btn, .lost, .hopes, .heads, .hint, .card, .mv, .feed, .grow, .flock, .bird, .crow, .purse, .shop-btn, .map-head .icon-btn, .title h1, .sub, .turn, .brief, .go, .result-title, .panel h2, .panel p, .panel button, .gains li, .shelf h3, .dex-shelf h3, .dex .tile, .dex-stats dt, .dex-stats dd, .shop-detail';
   const sheetOpen = !!document.querySelector('.sheet:not([hidden])');
   /** @type {{ e: Element, r: DOMRect }[]} */
   const boxes = [];

@@ -52,7 +52,7 @@ setups.forEach(([si, label, owned]) => {
     for (let seed = 1; seed <= SEEDS; seed++) {
       const s = createBattle(stage, owned, seed);
       while (!s.over && s.t < LIMIT) { const input = bot(s); if (ONLY) input.send = canSend(s, ONLY) ? ONLY : null; step(s, input); s.events.length = 0; }
-      if (s.over === 'win') { wins++; time += s.t; bones += bonesFor(stage, s.lost, true); }
+      if (s.over === 'win') { wins++; time += s.t; bones += bonesFor(stage, s.lost, s.woken, true); }
       coop += Math.max(0, s.coop.hp) / s.coop.max; lost += s.lost; woken += s.woken; dug += s.dug; sent += s.sent; fell += s.fell; kills += s.kills;
     }
     const a = (v) => (v / SEEDS).toFixed(1);

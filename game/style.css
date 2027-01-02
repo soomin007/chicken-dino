@@ -225,6 +225,25 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .up-state.owned { color: #3d6a1a; }
 .buy { justify-self: start; }
 
+/* 도감: 가게와 같은 짜임이다. 왼쪽 선반에서 하나를 집으면 오른쪽 쪽지에 자세히 보인다. 아직 못 만난 것은 먹빛 그림자로 보인다 */
+.dex { width: min(100%, 46rem); }
+.dex-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.1rem; }
+.dex-board { display: grid; gap: 0.6rem; grid-auto-rows: 1fr; }
+.dex-shelf { display: grid; align-content: space-evenly; gap: 0.3rem; padding: 0.4rem 0.7rem 0.55rem; background: var(--board-dip); border-radius: 0.6rem; }
+.dex-shelf h3 { font-size: 1.05rem; line-height: 1.2; }
+.dex-shelf .tile { width: 3.75rem; height: 4.5rem; }
+.dex .tiles { flex-wrap: nowrap; }
+.dex .tile.unmet:not(.picked) { background: var(--board); }
+.unmet .thumb { filter: brightness(0); opacity: 0.72; }
+.dex-detail { grid-template-rows: auto; align-content: start; gap: 0.4rem; height: 17.5rem; padding: 0.4rem 0.9rem 0.5rem; }
+.dex-detail.unmet-page { align-content: center; justify-items: center; text-align: center; }
+.dex-detail .detail-top { align-items: flex-end; }
+.dex-detail h3 { font-family: var(--display); font-size: 1.3rem; line-height: 1.15; }
+.dex-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem 0.5rem; margin: 0; }
+.dex-stats div { padding: 0.2rem 0.3rem 0.15rem; text-align: center; background: #efe0b6; border-radius: 0.4rem; }
+.dex-stats dt { font-size: 0.86rem; line-height: 1.2; white-space: nowrap; color: var(--ink-soft); }
+.dex-stats dd { margin: 0; font-size: 1.12rem; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 /* 싸움. 글씨는 밝게 칠한 판 위에 먹빛으로 적고, 판과 단추는 먹빛 테로 그림과 갈라 놓는다.
    나무색 부품을 그림 위에 바로 놓았을 때는 갈색 굴 바닥과 밝기가 1.4배에서 1.9배밖에 차이 나지 않아 부품이 바닥에 묻혔다 */
 .battle { position: relative; height: 100%; overflow: hidden; overflow: clip; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -261,7 +280,7 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .mini::after { content: ''; position: absolute; inset: -0.45rem -0.2rem -0.7rem; }
 /* 글씨 쪽지: 밝게 칠한 널 한 장. 못이 박힌 양 끝은 그대로 두고 가운데만 늘인다. 칸의 테두리가 곧 널의 앞면이다.
    빼앗긴 알, 닭의 수, 모이의 양처럼 싸우는 동안 읽어야 하는 글은 모두 여기에 적는다 */
-.lost, .heads, .flock, .feed-n { --px: 0.019rem; box-sizing: border-box; height: calc(79 * var(--px)); display: flex; align-items: center; justify-content: center; gap: 0.25rem; padding: 0 0.1rem; color: var(--ink); line-height: 1; white-space: nowrap;
+.lost, .hopes, .heads, .flock, .feed-n { --px: 0.019rem; box-sizing: border-box; height: calc(79 * var(--px)); display: flex; align-items: center; justify-content: center; gap: 0.25rem; padding: 0 0.1rem; color: var(--ink); line-height: 1; white-space: nowrap;
   border-style: solid; border-color: transparent; border-width: 0 calc(46 * var(--px));
   border-image: url(assets/ui/plank.webp) 29 70 60 fill / calc(29 * var(--px)) calc(70 * var(--px)) calc(60 * var(--px)) / calc(29 * var(--px)) calc(24 * var(--px)) calc(60 * var(--px)) stretch; }
 .lost { grid-column: 3 / span 2; grid-row: 2; justify-self: end; margin: 0.75rem 0.6rem 0 0; font-size: 1rem; }
@@ -271,6 +290,11 @@ body::after { content: ''; position: absolute; width: 0; height: 0; overflow: hi
 .heads.full b { color: var(--comb-edge); }
 .lost b { font-family: var(--display); font-weight: 400; font-size: 1.25rem; color: var(--comb-edge); font-variant-numeric: tabular-nums; }
 .lost[hidden] { display: none; }
+/* 지금 이기면 알을 지켜서 더 받는 뼈. 알을 많이 빼앗기면 빛이 바랜다 */
+.hopes { grid-column: 3 / span 2; grid-row: 3; justify-self: end; margin: 0.3rem 0.6rem 0 0; gap: 0.1rem; font-size: 1rem; }
+.hopes .bones .thumb { margin: 0 0 0 -0.4rem; }
+.hopes .bones .thumb:first-child { margin-left: 0; }
+.hopes .faded { opacity: 0.25; }
 .bump { animation: bump 0.3s; }
 /* 안내 팻말: 끈 두 가닥에 매달려 위에서 내려온다. 못과 끈이 있는 가장자리는 그대로 두고 가운데만 늘인다. 칸의 테두리가 곧 널판의 앞면이다.
    가운데에 놓을 때 transform 으로 옮기지 않는다. 폭의 절반은 화소 사이에 걸치기 쉬운데, 그러면 조각이 만나는 자리로 뒤의 그림이 가는 세로줄로 샌다(known-issues) */

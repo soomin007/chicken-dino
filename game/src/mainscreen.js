@@ -32,7 +32,7 @@ export function mainFiles() {
 
 /**
  * @param {HTMLElement} root
- * @param {{ ready: Promise<unknown>, onStart: () => void, onSettings: () => void }} o ready 가 끝나야 시작할 수 있다. 그 전에 시작 단추를 누르면 눌린 채로 기다린다
+ * @param {{ ready: Promise<unknown>, onStart: () => void, onDex: () => void, onSettings: () => void }} o ready 가 끝나야 시작할 수 있다. 그 전에 시작 단추를 누르면 눌린 채로 기다린다
  * @returns {{ close: () => void }}
  */
 export function openMain(root, o) {
@@ -47,8 +47,9 @@ export function openMain(root, o) {
     const late = setTimeout(() => { startBtn.textContent = '불러오는 중'; }, 300);
     await o.ready; clearTimeout(late); if (!closed) o.onStart();
   });
+  const dexBtn = button('ghost', '도감', () => { sound.start(); sound.play('tap'); o.onDex(); });
   const setBtn = button('ghost', '설정', () => { sound.start(); sound.play('tap'); o.onSettings(); });
-  root.replaceChildren(put(el('section', 'main-screen'), canvas, logo, put(el('div', 'main-row'), startBtn, setBtn)));
+  root.replaceChildren(put(el('section', 'main-screen'), canvas, logo, put(el('div', 'main-row'), startBtn, dexBtn, setBtn)));
 
   // 마당에 나와 있는 것들. 수탉과 닭장은 뼈로 고른 모습 그대로다
   /** @type {Spot[]} */ const cast = [];

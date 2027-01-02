@@ -8,6 +8,8 @@
  * @property {number} bones                   가진 뼈
  * @property {Owned} owned                    고른 업그레이드
  * @property {Record<string, boolean>} seen   이미 본 안내
+ * @property {Record<string, number>} kept    판마다 알을 지켜서 받은 뼈. 다시 싸워 더 잘 지키면 모자란 만큼을 마저 받는다
+ * @property {Record<string, boolean>} met    싸움터에서 만난 천적. 도감에서 그림자가 걷힌다
  * @property {boolean} mute                   소리를 모두 껐는가
  * @property {Volume} vol                     설정에서 고른 소리의 크기
  * @property {boolean} shake                  부딪칠 때 화면을 흔드는가
@@ -22,7 +24,7 @@ export const MIDDLE = 7;
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** @returns {Save} */
-function fresh() { return { wins: {}, bones: 0, owned: {}, seen: {}, mute: false, vol: { music: MIDDLE, sfx: MIDDLE, voice: MIDDLE }, shake: !calm, runs: 0 }; }
+function fresh() { return { wins: {}, bones: 0, owned: {}, seen: {}, kept: {}, met: {}, mute: false, vol: { music: MIDDLE, sfx: MIDDLE, voice: MIDDLE }, shake: !calm, runs: 0 }; }
 
 /** @type {Save} */
 export const save = fresh();

@@ -4,6 +4,7 @@ import { loadAtlas, baseFiles, filesFor, loaded, fetchAll, queue } from './asset
 import { load, save, adopt, store, wipe } from './save.js';
 import { openMain, mainFiles } from './mainscreen.js';
 import { openSettings } from './settings.js';
+import { openDex } from './dex.js';
 import { openMap, forgetShop } from './mapscreen.js';
 import { openBattle } from './battlescreen.js';
 import { battleLooks } from './looks.js';
@@ -63,6 +64,7 @@ function showMain() {
   current = openMain(root, {
     ready,
     onStart: () => { if (fresh) story(() => showMap(false)); else showMap(false); },
+    onDex: () => { sound.music('map'); openDex(root); },
     // 아직 아무것도 하지 않은 사람에게는 다시 볼 이야기도, 지울 것도 없다
     onSettings: () => { sound.music('map'); openSettings(root, fresh ? {} : { story: () => story(showMain), reset }); },
   });
