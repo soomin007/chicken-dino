@@ -100,6 +100,11 @@ const UI_BASE = ['go-comb-0', 'go-comb-1', 'go-milk-0', 'go-milk-1', 'go-yolk-0'
 /** 싸움 화면의 부품 그림 */
 export const UI_BATTLE = ['arrow', 'trough', 'slot', 'plank', 'btn-comb', 'bar-2', 'sign'].map((n) => `ui/${n}.webp`);
 
+/** 레벨 선택 화면의 땅 그림. scripts/clay/map.mjs 가 굽는다. 처음에는 앞의 셋만 있으면 된다 */
+export const UI_MAP = ['soil', 'hill-0', 'hill-1', 'tunA', 'tunB', 'plug', 'post'].map((n) => `map/${n}.webp`);
+/** 파일 하나가 그대로 그림 한 장인 것을 꺼낸다. 아직 받지 않았으면 받아 두기만 하고 null 을 준다 @param {string} file */
+export function whole(file) { const im = images.get(file); if (!im) image(file, false); return im ?? null; }
+
 /** 그림 1단위의 화소 수 */
 export function px() { return atlas.px; }
 
@@ -141,7 +146,7 @@ export function prefetch(files, soon = false) {
 }
 
 /** 게임이 쓰는 모든 그림의 파일 @returns {string[]} */
-export function everyFile() { return [...new Set([...atlas.sheets, ...Object.values(atlas.bg).flatMap((b) => b.tiles), ...UI_BASE, ...UI_BATTLE])]; }
+export function everyFile() { return [...new Set([...atlas.sheets, ...Object.values(atlas.bg).flatMap((b) => b.tiles), ...UI_BASE, ...UI_MAP, ...UI_BATTLE])]; }
 
 /** @param {string} name @returns {number} 이 동작의 장 수. 없는 이름이면 0 */
 export function count(name) { return atlas.frames[name]?.length ?? 0; }

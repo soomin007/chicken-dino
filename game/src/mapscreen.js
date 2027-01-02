@@ -4,7 +4,7 @@
 import { el, button, put, words, icon, at, josa } from './dom.js';
 import { STAGES, UPGRADES, FOES, modsOf, foesOf } from './sim/data.js';
 import { save, store, winCount } from './save.js';
-import { draw, drawBg, thumb, px, ready, frame } from './assets.js';
+import { draw, drawBg, thumb, px, ready, frame, whole, loaded, prefetch, UI_MAP } from './assets.js';
 import { roosterMask, ownerOf, coopLook, ROOSTER_BIT, COOP_BIT } from './looks.js';
 import * as sound from './sound.js';
 import { warm, warmStage } from './warm.js';
@@ -41,24 +41,18 @@ let lastUp = '';
 /** 처음부터 다시 할 때 닭장에서 보고 있던 것도 잊는다 */
 export function forgetShop() { lastUp = ''; }
 
-// 땅속의 생김새. 길이는 싸움터와 같은 단위다
+// 땅속의 생김새. 길이는 싸움터와 같은 단위다. 통로와 테두리를 구운 그림(assets/map)이 이 치수에 맞춰져 있으므로, 고치면 scripts/clay/map.mjs 로 다시 굽는다
 const ROOM_W = 21, ROOM_UP = 7.6, ROOM_DOWN = 1.2;   // 굴 하나의 너비, 바닥줄에서 천장까지, 바닥줄 아래로 보이는 땅
-const HALL = 10, HALL_UP = 6.2, HALL_DOWN = 0.9;      // 통로의 길이와 높이. 가장 큰 수탉도 지나갈 만해야 한다
-const STEP = ROOM_W + HALL, DROP = 2.2;               // 굴과 굴 사이의 거리, 굴 하나를 내려갈 때마다 깊어지는 만큼
-const INK = '#2c1a10', RIM = '#a17650', HOLLOW = '#1b110b', PAPER = '#fbf2d8', YOLK = '#f5c236', LEAF = '#84b749', BOARD = '#d9b57d';
+const HALL = 10;                                      // 통로의 길이
+const STEP = ROOM_W + HALL, DROP = 2.25;              // 굴과 굴 사이의 거리, 굴 하나를 내려갈 때마다 깊어지는 만큼
+const INK = '#2c1a10', HOLLOW = '#1b110b', PAPER = '#fbf2d8', YOLK = '#f5c236', LEAF = '#84b749', BOARD = '#d9b57d';
 const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
-/** 막힌 통로에 쌓인 흙덩이 @type {[number, number, number][]} 가운데에서 옆으로, 바닥에서 위로, 반지름 */
-const CLODS = [[-1.5, 0.9, 1.4], [1.4, 0.8, 1.25], [-0.1, 2.7, 1.5], [0.5, 4.6, 1.2], [0, 0.5, 1]];
 /** 맨 끝 굴의 어둠 속에서 깜빡이는 눈 @type {[number, number, number][]} 굴 안에서의 자리(0에서 1)와 크기 */
 const EYES = [[0.3, 0.62, 0.34], [0.52, 0.4, 0.42], [0.71, 0.66, 0.3], [0.84, 0.36, 0.26]];
-/** 흙에 박힌 돌과 뼈 @type {[number, number, number, number][]} x, y, 크기, 뼈이면 기울기이고 돌이면 0 */
-const BURIED = [[-13.4, -2.4, 0.9, -0.5], [-14.8, 0.4, 0.55, 0], [-12.3, -4.6, 0.4, 0], [14.2, -5.4, 0.5, 0], [43.5, -5.6, 0.85, 0.7], [47.8, -5, 0.5, 0], [74.4, -3.6, 0.9, -0.9], [78.6, -3.2, 0.45, 0], [70.8, -2.9, 0.4, 0]];
-// 더 깊은 통로 위의 흙에도 돌과 뼈를 박아 둔다. 자리는 통로의 번호로 정해서 볼 때마다 같다
-for (let i = 3; i < STAGES.length; i++) {
-  const h = (/** @type {number} */ n) => { const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
-  const x0 = i * STEP + ROOM_W / 2, y0 = i * DROP - HALL_UP;
-  BURIED.push([x0 + 2.2 + h(1) * 2, y0 - 0.9 - h(2) * 0.7, 0.4 + h(3) * 0.2, 0], [x0 + 6 + h(4) * 2.4, y0 + 0.3 - h(5) * 0.6, 0.8 + h(6) * 0.15, i % 2 ? 0.5 + h(7) : 0]);
-}
+/** 구운 땅 그림의 위쪽 끝. 그 굴의 바닥줄에서 위로 잰 길이다. 마당의 그림은 언덕과 하늘까지 있어서 더 높고, 왼쪽으로도 길다 */
+const LAND_TOP = 11.25, HILL_TOP = 18, HILL_LEFT = -24;
+/** 통로 천장에 매단 등불의 자리. 앞 굴의 가운데에서 옆으로, 그 굴의 바닥줄에서 위로 */
+const LAMP = [15.5, 2.35];
 
 /**
  * @param {HTMLElement} root
@@ -121,7 +115,7 @@ export function openMap(root, o) {
 
   // 고른 굴의 싸움에 나올 그림부터 받고, 이어서 나머지 그림을 조용히 받아 둔다. 가게에서 사고 나면 지도가 다시 열리므로 새로 쓰이게 된 그림도 여기서 받는다
   const ahead = () => { const r = rooms[picked]; if (r && r.open) warmStage(r.stage); };
-  ahead(); live = true; warm();
+  ahead(); live = true; warm(); prefetch(UI_MAP, true);
 
   // 땅속 그림. 굴과 통로를 한 번에 그려서 테두리가 끊기지 않게 한다
   const g = /** @type {CanvasRenderingContext2D} */ (view.getContext('2d'));
@@ -132,18 +126,20 @@ export function openMap(root, o) {
   const roomX = (i) => i * STEP, roomY = (/** @type {number} */ i) => i * DROP;
   /** 수탉이 서는 자리. 마당에서는 닭장 옆이고 굴에서는 들어온 쪽이다 @param {number} i */
   const spotX = (i) => roomX(i) + (i === 0 ? 2 : -5.6);
-  /** 그 자리의 바닥 높이. 통로는 비탈이다 @param {number} x */
-  const floorAt = (x) => { const i = Math.max(0, Math.min(last, Math.floor((x + ROOM_W / 2) / STEP))); return (i + Math.max(0, Math.min(1, (x - roomX(i) - ROOM_W / 2) / HALL))) * DROP; };
+  /** 그 자리의 바닥 높이. 통로는 처음과 끝이 완만한 비탈이다 @param {number} x */
+  const floorAt = (x) => { const i = Math.max(0, Math.min(last, Math.floor((x + ROOM_W / 2) / STEP))), u = Math.max(0, Math.min(1, (x - roomX(i) - ROOM_W / 2) / HALL)); return (i + u * u * (3 - 2 * u)) * DROP; };
   /** 수탉이 지금 있는 곳 @returns {[number, number]} */
   const roosterSpot = () => { const i = Math.max(0, Math.min(last - 1, Math.floor(ru))), x = spotX(i) + (spotX(i + 1) - spotX(i)) * (ru - i); return [x, floorAt(x) + 0.3]; };
 
+  /** 쪽지의 너비 @param {FoeKind[]} foes */
+  const noteWide = (foes) => Math.max(foes.length * 3 + (foes.length - 1) * 0.4, 5) * rem + 1.1 * rem;
   /**
    * 굴 벽에 붙여 둔 쪽지. 그 굴에 나오는 천적의 얼굴과 이름을 보여 준다.
    * @param {FoeKind[]} foes @param {number} x 왼쪽 끝 @param {number} y 위쪽 끝 @param {number} line 먹선의 굵기
    */
   function note(foes, x, y, line) {
-    const cw = 3 * rem, ch = 2.3 * rem, gap = 0.4 * rem, pad = 0.55 * rem;
-    const nw = Math.max(foes.length * cw + (foes.length - 1) * gap, 5 * rem) + pad * 2, nh = 5.35 * rem;
+    const cw = 3 * rem, ch = 2.3 * rem, gap = 0.4 * rem;
+    const nw = noteWide(foes), nh = 5.35 * rem;
     g.save(); g.translate(x + nw / 2, y + nh / 2); g.rotate(0.022);
     g.beginPath(); g.roundRect(-nw / 2, -nh / 2, nw, nh, 0.3 * rem); g.fillStyle = PAPER; g.fill(); g.lineWidth = line; g.strokeStyle = INK; g.stroke();
     // 위에 붙인 테이프
@@ -182,61 +178,35 @@ export function openMap(root, o) {
     const s = unit = Math.min(room / (ROOM_UP + ROOM_DOWN + 1), W / 28), k = s / px();
     const floor = top + room / 2 + ((ROOM_UP - ROOM_DOWN) / 2) * s;
     const X = (/** @type {number} */ x) => W / 2 + (x - cam * STEP) * s, Y = (/** @type {number} */ y) => floor + (y - cam * DROP) * s;
-    const line = Math.max(2, 0.17 * rem), rim = 0.42 * rem, tall = (ROOM_UP + ROOM_DOWN) * s;
+    const line = Math.max(2, 0.17 * rem), tall = (ROOM_UP + ROOM_DOWN) * s;
 
-    // 흙. 맨 위는 하늘과 풀밭이다
-    const soil = g.createLinearGradient(0, 0, 0, H); soil.addColorStop(0, '#7a563c'); soil.addColorStop(0.6, '#4a3324'); soil.addColorStop(1, '#2a1b13');
-    g.fillStyle = soil; g.fillRect(0, 0, W, H);
-    const grass = Y(1.5 - ROOM_UP);
-    if (grass > -rem) {
-      g.fillStyle = '#d3edf4'; g.fillRect(0, 0, W, grass - 0.9 * rem);
-      g.fillStyle = '#86a84f'; g.fillRect(0, grass - 0.9 * rem, W, 0.9 * rem);
-      g.fillStyle = '#5e7f38'; g.fillRect(0, grass - 0.26 * rem, W, 0.26 * rem);
-      g.fillStyle = INK; g.fillRect(0, grass - 0.9 * rem - line, W, line);
-    }
-    for (const [x, y, size, turn] of BURIED) {
-      if (turn) { draw(g, 'bone.it', 0, X(x), Y(y), k * size, { rot: turn, lift: 12, alpha: 0.8 }); continue; }
-      g.beginPath(); g.ellipse(X(x), Y(y), size * s, size * 0.72 * s, 0.2, 0, 7); g.fillStyle = '#8b7361'; g.fill(); g.lineWidth = line * 0.7; g.strokeStyle = INK; g.stroke();
+    // 맨 뒤에는 같은 흙을 되풀이해서 깐다. 구운 땅 그림이 닿지 않는 위와 아래가 이것으로 채워진다
+    g.fillStyle = '#6b4730'; g.fillRect(0, 0, W, H);
+    const soil = whole('map/soil.webp');
+    if (soil) {
+      const size = soil.width * k, x0 = X(0) - Math.ceil(X(0) / size) * size, y0 = Y(0) - Math.ceil(Y(0) / size) * size;
+      for (let x = x0; x < W; x += size) for (let y = y0; y < H; y += size) g.drawImage(soil, x, y, size + 0.5, size + 0.5);
     }
 
-    // 굴과 통로의 모양을 한 줄로 긋는다. 굵은 먹선, 흙 테, 가는 먹선을 차례로 긋고 속을 채우면 겹친 곳의 안쪽 선은 가려지고 바깥 윤곽만 남는다
-    g.beginPath();
-    for (let i = 0; i <= last; i++) {
-      g.roundRect(X(roomX(i) - ROOM_W / 2), Y(roomY(i) - ROOM_UP), ROOM_W * s, tall, 2.2 * s);
-      if (i === last) break;
-      const x0 = roomX(i) + ROOM_W / 2 - 1.4, x1 = roomX(i + 1) - ROOM_W / 2 + 1.4, y0 = roomY(i), y1 = roomY(i + 1);
-      g.moveTo(X(x0), Y(y0 - HALL_UP)); g.lineTo(X(x1), Y(y1 - HALL_UP)); g.lineTo(X(x1), Y(y1 + HALL_DOWN)); g.lineTo(X(x0), Y(y0 + HALL_DOWN)); g.closePath();
-    }
-    g.lineJoin = 'round';
-    g.strokeStyle = INK; g.lineWidth = (rim + line) * 2; g.stroke();
-    g.strokeStyle = RIM; g.lineWidth = rim * 2; g.stroke();
-    g.strokeStyle = INK; g.lineWidth = line * 2; g.stroke();
-    g.fillStyle = HOLLOW; g.fill();
-
-    // 통로의 바닥과, 아직 못 가는 굴 앞에 쌓인 흙덩이
-    for (let i = 0; i < last; i++) {
-      const x0 = roomX(i) + ROOM_W / 2, x1 = roomX(i + 1) - ROOM_W / 2, y0 = roomY(i), y1 = roomY(i + 1);
-      g.beginPath(); g.moveTo(X(x0), Y(y0)); g.lineTo(X(x1), Y(y1)); g.lineTo(X(x1), Y(y1 + HALL_DOWN)); g.lineTo(X(x0), Y(y0 + HALL_DOWN)); g.closePath();
-      g.fillStyle = '#3d2819'; g.fill();
-      const next = rooms[i + 1];
-      if (next && next.open) continue;
-      for (const [dx, up, r] of CLODS) {
-        g.beginPath(); g.arc(X((x0 + x1) / 2 + dx), Y((y0 + y1) / 2 + HALL_DOWN * 0.4 - up), r * s, 0, 7);
-        g.fillStyle = '#7a563c'; g.fill(); g.lineWidth = line; g.strokeStyle = INK; g.stroke();
-      }
-    }
+    // 굴을 둘러싼 흙 그림이 오기 전에는 흙빛만 보인다. 네모나게 잘린 배경이 먼저 보이지 않게 하려는 것이다
+    if (!loaded(UI_MAP)) return;
 
     // 굴 속. 싸움터의 한 자락을 그대로 보여 준다
     for (let i = 0; i <= last; i++) {
       const left = X(roomX(i) - ROOM_W / 2), wide = ROOM_W * s, up = Y(roomY(i) - ROOM_UP), gy = Y(roomY(i));
-      if (left > W || left + wide < 0) continue;
-      g.save(); g.beginPath(); g.roundRect(left, up, wide, tall, 2.2 * s); g.clip();
+      // 그림은 테두리의 흙 밑으로 조금 더 들어가게 그린다. 마당은 언덕 위의 하늘까지 트여 있다
+      const pad = 1.7 * s, yard = i === 0, x0 = yard ? X(HILL_LEFT) : left - pad, x1 = yard ? X(24) : left + wide + pad;
+      if (x0 > W || x1 < 0) continue;
+      g.save(); g.beginPath(); if (yard) g.rect(x0, 0, x1 - x0, gy + 2 * s); else g.rect(x0, up - 0.9 * s, x1 - x0, tall + 1.8 * s); g.clip();
       const r = rooms[i];
       if (r) {
         // 마당은 닭장이 있는 쪽을, 굴은 족제비 굴이 있는 쪽을 보여 준다
         const stage = r.stage, from0 = i === 0 ? -4 : stage.length - 0.4 - ROOM_W, denX = stage.length - 4;
         const SX = (/** @type {number} */ x) => left + (x - from0) * s;
-        drawBg(g, stage.scene, from0 + (W / 2 - left) / s, s, gy, W, H, left, left + wide);
+        // 마당의 배경은 왼쪽 끝부터 언덕 뒤까지 길게 깐다
+        drawBg(g, stage.scene, yard ? 24 + (W / 2 - X(0)) / s : from0 + (W / 2 - left) / s, s, gy, W, H, x0, x1);
+        // 마당에는 쪽지를 붙일 벽이 없어서 말뚝을 세워 붙인다
+        const post = yard ? whole('map/post.webp') : null; if (post) g.drawImage(post, left + 1.3 * s + noteWide(foesOf(stage)) / 2 - post.width * k / 2, gy - 5.9 * s, post.width * k, post.height * k);
         if (i === 0) draw(g, 'coop.it', coop, SX(3), gy + 0.1 * s, k);
         else if (!r.won) draw(g, 'denIn.it', 0, SX(denX), gy + 0.1 * s, k);
         else draw(g, 'patch.fat.none', 0, SX(denX), gy + 0.1 * s, k * 1.7);
@@ -255,9 +225,10 @@ export function openMap(root, o) {
             if (kind in FOES) draw(g, `${kind}.0.walk`, step, SX(x), y, k, { flip: right });
             else draw(g, `${kind}.${mods.form[/** @type {Breed} */ (kind)]}.walk`, step, SX(x), y, k, { flip: !right });
           });
-        } else { g.fillStyle = 'rgba(22, 13, 8, 0.72)'; g.fillRect(left, up, wide, tall); }
+        } else { g.fillStyle = 'rgba(22, 13, 8, 0.72)'; g.fillRect(x0, up - s, x1 - x0, tall + 2 * s); }
       } else {
         // 아직 만들지 않은 굴. 어둠 속에서 눈들만 깜빡인다
+        g.fillStyle = HOLLOW; g.fillRect(x0, up - s, x1 - x0, tall + 2 * s);
         EYES.forEach(([ex, ey, size], j) => {
           const shut = (tq * 0.5 + j * 0.37) % 1 > 0.93, cx = left + ex * wide, cy = up + ey * tall, r = size * s;
           g.fillStyle = '#f3e3a6';
@@ -267,17 +238,27 @@ export function openMap(root, o) {
           for (const side of [-1, 1]) { g.beginPath(); g.ellipse(cx + side * r * 1.25 + Math.sin(tq * 0.7 + j) * r * 0.18, cy + r * 0.1, r * 0.2, r * 0.5, 0, 0, 7); g.fill(); }
         });
       }
-      // 통로로 이어지는 쪽은 어둑하게 잦아든다
-      /** @type {[number, number][]} */ const sides = [];
-      if (i > 0) sides.push([left, left + 2.6 * s]);
-      if (i < last) sides.push([left + wide, left + wide - 2.6 * s]);
-      for (const [x0, x1] of sides) {
-        const dim = g.createLinearGradient(x0, 0, x1, 0); dim.addColorStop(0, 'rgba(27, 17, 11, 0.92)'); dim.addColorStop(1, 'rgba(27, 17, 11, 0)');
-        g.fillStyle = dim; g.fillRect(Math.min(x0, x1), up, Math.abs(x1 - x0), tall);
-      }
-      if (r && r.open) note(foesOf(r.stage), left + (i > 0 ? 3.1 : 1.3) * s, up + 0.85 * rem, line);
       g.restore();
     }
+
+    // 굴을 둘러싼 흙과 통로. 굴 속은 비어 있어서 앞에서 그린 것이 비친다
+    for (let i = 0; i <= last; i++) {
+      const cx = X(roomX(i)), gy = Y(roomY(i)), put1 = (/** @type {string} */ file, /** @type {number} */ x, /** @type {number} */ top1) => {
+        const im = whole(`map/${file}.webp`), w = im ? im.width * k : 0; if (im && x < W && x + w > 0) g.drawImage(im, x, gy - top1 * s, w, im.height * k);
+      };
+      if (cx - 30 * s > W || cx + STEP * s < 0) continue;
+      if (i === 0) { const x = cx + HILL_LEFT * s; put1('hill-0', x, HILL_TOP); put1('hill-1', x + 27.5 * s, HILL_TOP); } else put1(i % 2 ? 'tunA' : 'tunB', cx, LAND_TOP);
+      const next = rooms[i + 1], mid = cx + LAMP[0] * s;
+      if (next && next.open) {
+        // 길이 열린 통로에는 등불이 켜진다
+        const ly = gy - LAMP[1] * s, beat = 1 + 0.04 * Math.sin(tq * 5 + i), glow = g.createRadialGradient(mid, ly, 0, mid, ly, 5.2 * s * beat);
+        glow.addColorStop(0, 'rgba(255, 196, 92, 0.6)'); glow.addColorStop(0.16, 'rgba(255, 170, 72, 0.24)'); glow.addColorStop(1, 'rgba(255, 150, 60, 0)');
+        g.globalCompositeOperation = 'screen'; g.fillStyle = glow; g.fillRect(mid - 6 * s, ly - 6 * s, 12 * s, 12 * s); g.globalCompositeOperation = 'source-over';
+      } else {
+        const im = whole('map/plug.webp'); if (im) { const z = 0.8, w = im.width * k * z; g.drawImage(im, mid - w / 2, Y(floorAt(roomX(i) + LAMP[0])) + 0.55 * s - im.height * k * z, w, im.height * k * z); }
+      }
+    }
+    for (let i = 0; i <= last; i++) { const r = rooms[i]; if (r && r.open) note(foesOf(r.stage), X(roomX(i) - ROOM_W / 2) + (i > 0 ? 3.1 : 1.3) * s, Y(roomY(i) - ROOM_UP) + 0.85 * rem, line); }
 
     // 수탉. 가려는 굴이 바뀌면 흙먼지를 일으키며 통로를 달려간다
     for (const p of puffs) {
@@ -302,7 +283,7 @@ export function openMap(root, o) {
       g.fillStyle = INK; g.fillText(name, 0, 0.06 * rem);
       g.restore();
       if (!r || (r.open && !r.won)) continue;
-      const bx = X(roomX(i) + ROOM_W / 2) - 2 * rem, by = Y(roomY(i) - ROOM_UP), b = 0.9 * rem;
+      const bx = X(roomX(i) - ROOM_W / 2) + 1.4 * rem + tw + 0.45 * rem, by = Y(roomY(i) + ROOM_DOWN) - 0.25 * rem, b = 0.85 * rem;
       g.beginPath(); g.arc(bx, by, b, 0, 7); g.fillStyle = r.won ? LEAF : BOARD; g.fill(); g.lineWidth = line; g.strokeStyle = INK; g.stroke();
       g.beginPath();
       if (r.won) { g.moveTo(bx - 0.42 * b, by + 0.02 * b); g.lineTo(bx - 0.1 * b, by + 0.34 * b); g.lineTo(bx + 0.46 * b, by - 0.3 * b); g.lineWidth = 0.2 * rem; g.stroke(); }

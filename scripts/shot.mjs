@@ -193,6 +193,11 @@ const SCENES = [
     await drag(0.3, 0.7); await p.waitForTimeout(500); await drag(0.3, 0.7); await p.waitForTimeout(430);
     if ((await p.locator('.brief h2').textContent()) !== '농장 마당') throw new Error('끌어서 앞의 굴로 돌아가지 않음');
   } },
+  // 통로 한가운데까지 끌어다 놓고 본다. 굴과 통로와 다음 굴이 끊김 없이 이어져야 한다
+  ...[['map-hall', 1, 0.5], ['map-hall-two', 2, 0.5]].map(([name, won, far]) => ({ name, size: 'wide', save: { wins: won === 1 ? { yard: true } : { yard: true, mouth: true }, bones: 3, seen: { intro: true } }, run: async (p) => {
+    const b = await p.locator('.map-view').boundingBox(); if (!b) throw new Error('지도가 안 보임');
+    await p.mouse.move(b.x + 120, b.y + 190); await p.mouse.down(); await p.mouse.move(b.x + 120 + b.width * 0.92 * Number(far), b.y + 190, { steps: 6 }); await p.waitForTimeout(300);
+  } })),
   { name: 'map-phone', size: 'phone', save: { seen: { intro: true } }, run: async (p) => { for (let i = 0; i < 8; i++) { await p.locator('.turn.next').tap(); await p.waitForTimeout(250); } await p.waitForTimeout(700); if ((await p.locator('.brief h2').textContent()) !== '더 깊은 굴') throw new Error('단추로 맨 끝 굴까지 넘어가지 않음'); } },
   { name: 'map-desk', size: 'desk', save: { wins: { yard: true, mouth: true }, bones: 5, owned: { chickTail: true }, seen: { intro: true } }, run: async () => {} },
   { name: 'map-tall', size: 'tall', save: { wins: { yard: true, mouth: true, worms: true }, bones: 9, owned: { chickTail: true, hen: true }, seen: { intro: true } }, run: async () => {} },

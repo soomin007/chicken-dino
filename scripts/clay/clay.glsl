@@ -57,7 +57,7 @@ float hash3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.
 // 울퉁불퉁함을 만드는 격자점의 값. 화면 부품은 정수로 센다.
 // 소수로 세는 hash3 은 마지막 fract 직전의 값이 정수에 아주 가까운 격자점(예: (-10, 17, 0) 은 7011.999)에서, 양옆 칸이 같은 격자점을 0.999 와 0.0 으로 다르게 읽는다.
 // 그 자리에서 표면이 끊겨 팻말과 널판의 위쪽 가장자리에 4화소짜리 턱이 생겼다(known-issues). 다른 것들은 이미 구운 그림과 같은 모양이 나오게 예전 값을 그대로 쓴다.
-#if KIND == 11
+#if KIND == 11 || KIND == 12
 float lat(vec3 i){ ivec3 q = ivec3(i); return float(pcg(uint(q.x) + pcg(uint(q.y) + pcg(uint(q.z)))) >> 8u) / 16777216.0; }
 #else
 float lat(vec3 i){ return hash3(i); }
@@ -657,6 +657,95 @@ vec2 thing(vec3 p){
   vec2 res = vec2(d, 1.0);
   return un(res, vec2(cone(q, vec4(0.0, H - 0.22, 0.02, 0.045), vec4(0.06, H + 6.0, 0.0, 0.045)), 3.0));
 }
+#elif KIND == 12
+// 레벨 선택 화면의 땅. 앞에 선 두꺼운 흙판에 굴과 통로가 파여 있다. 왼쪽 굴의 가운데가 x=0, 오른쪽 굴의 가운데가 x=31 이고 2.25 아래에 있다
+// uVar 0 마당에서 첫 굴로 내려가는 언덕, 1 굴과 굴 사이, 2 구멍 없는 흙(되풀이해서 깐다), 3 통로를 막은 흙더미, 4 마당에 세운 말뚝
+// 굴 속은 비워 두고 그 둘레에 그늘만 드리운다. 거기에는 싸움터 배경이 비친다. 통로는 벽과 바닥까지 여기서 굽는다
+uniform float uVar, uSeed;
+float fl(float x){ return -2.25 * smoothstep(0.0, 1.0, (x - 10.5) / 10.0); }
+float rb(vec2 p, vec2 b, float r){ r = p.y < 0.0 ? 1.3 : r; vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float smax(float a, float b, float k){ return -smin(-a, -b, k); }
+/** 통로만. lo 는 바닥에서 아래로 더 파인 만큼 */
+float hall(vec2 p, float lo){ float y = p.y - fl(p.x); return smax(smax(y - 6.1 - 0.16 * sin(p.x * 1.7 + uSeed), -lo - y, 0.8), abs(p.x - 15.5) - 7.5, 0.3); }
+float hole(vec2 p){
+  if (uVar > 1.5) return 50.0;
+  // 끝과 끝이 이어지게 물결은 모두 31 에 맞아떨어지는 주기로 준다
+  float k = 0.202683; float w = 0.15 * sin(p.x * k * 5.0 + 0.7) + 0.11 * sin(p.x * k * 9.0 + 2.1) + 0.07 * sin(p.x * k * 17.0) ;
+  float w2 = w + 0.13 * sin((p.y + 2.25 * p.x / 31.0) * 1.9 + 1.0);
+  float R = rb(p - vec2(31.0, 3.2 - 2.25), vec2(10.5, 4.4), 2.9), L;
+  if (uVar < 0.5){
+    float d2 = dot(p - vec2(11.0, 7.0), vec2(0.69, -0.725)), d3 = p.x - 11.0;
+    L = smax(-1.15 - p.y, smin(d2, d3, 2.2), 0.6);
+  } else L = rb(p - vec2(0.0, 3.2), vec2(10.5, 4.4), 2.9);
+  return smin(min(L, R), hall(p, 0.9), 1.7) + w2;
+}
+/** 언덕의 겉(풀이 덮인 곳)까지의 거리. 통로 속은 치지 않는다 */
+float turf(vec2 p){ float d2 = dot(p - vec2(11.0, 7.0), vec2(0.69, -0.725)), d3 = p.x - 11.0; return max(-1.15 - p.y, smin(d2, d3, 2.2)); }
+float logs(vec3 p, vec3 a, vec3 b, float r){ return cone(p, vec4(a, r), vec4(b, r * 0.92)); }
+vec2 thing(vec3 p){
+  vec2 res = vec2(1e3, 0.0);
+  if (uVar > 3.5) return vec2((logs(p, vec3(0.0, -0.3, 0.0), vec3(0.06, 5.4, 0.0), 0.30) + 0.035 * sin(atan(p.z, p.x) * 7.0)) * 0.8, 13.0);
+  if (uVar > 2.5){
+    // 통로를 막은 흙더미와 돌
+    float d = 1e3;
+    for (int i = ZERO; i < 15; i++){ float f = float(i), a = fract(sin(f * 12.9898 + 3.1) * 43758.5453), b = fract(sin(f * 78.233 + 1.7) * 43758.5453), lay = floor(f / 4.0);
+      vec3 o = vec3((mod(f, 4.0) - 1.5) * (2.15 - lay * 0.30) + (a - 0.5) * 0.9, 0.75 + lay * 1.62 + b * 0.4, (b - 0.5) * 1.2); float q = 1.15 + 0.35 * a; vec3 e = p - o; e.xy = rot(a * 3.0) * e.xy;
+      float g = ell(e, vec3(q * 1.12, q * 0.9, q)); if (i == 5 || i == 10 || i == 3) res = un(res, vec2((g + 0.25) * 0.8, 2.0)); else d = smin(d, g, 0.28); }
+    d = smin(d, ell(p - vec3(0.0, 3.3, -0.4), vec3(3.0, 3.2, 1.1)), 0.3); d += (vnoise(p * 1.4) - 0.5) * 0.35; res = un(res, vec2(d * 0.7, 1.0));
+    // 흙더미에 비스듬히 박힌 널빤지 둘
+    { vec3 q = p - vec3(0.1, 3.5, 2.05); q.xy = rot(0.42) * q.xy; res = un(res, vec2(box(q, vec3(3.9, 0.42, 0.16), 0.10) * 0.9, 13.0)); }
+    { vec3 q = p - vec3(0.0, 3.3, 2.40); q.xy = rot(-0.36) * q.xy; res = un(res, vec2(box(q, vec3(3.8, 0.40, 0.16), 0.10) * 0.9, 13.0)); }
+    return res;
+  }
+  vec3 s = p + vec3(uSeed * 17.0, uSeed * 5.0, 0.0);
+  float lump = (vnoise(s * vec3(0.55, 0.7, 0.5)) - 0.5) * 0.75 + (vnoise(s * vec3(1.5, 1.9, 1.5) + 7.0) - 0.5) * 0.34;
+  float h = hole(p.xy), R = 0.75;
+  // 앞에 선 흙판
+  { float zf = p.z - 1.7 - lump; vec2 q = vec2(-h + R, zf + R); float d = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - R; d = max(d, -0.4 - p.z);
+    float id = 1.0; if (uVar < 0.5){ float t = turf(p.xy); float thin = p.y < 3.0 ? 1.7 * smoothstep(7.5, 11.2, p.x) : 0.0; if (t < 0.62 - thin + 0.34 * abs(sin(p.x * 1.9 + p.y * 1.3)) + 0.16 * sin(p.x * 4.3 + 1.0)) id = 6.0; }
+    res = vec2(d * 0.62, id); }
+  if (uVar < 1.5){
+    // 통로의 벽과 천장과 바닥. 바닥은 앞쪽으로 조금 기울어 흙판의 아래 턱과 이어진다
+    float hb = hall(p.xy + vec2(0.0, 0.45 * max(p.z + 0.5, 0.0)), 0.0) + lump * 0.25; float back = p.z + 2.7 + lump * 1.1;
+    float d = min(-hb, back); d = max(d, p.z - 1.0); d = max(d, abs(p.x - 15.5) - 7.2); res = un(res, vec2(d * 0.6, 7.0));
+    // 통로를 받친 통나무 둘과 그 위에 가로지른 통나무
+    float xa = 12.3, xb = 18.7, ya = fl(xa), yb = fl(xb);
+    float lg = logs(p, vec3(xa, ya - 0.2, -1.5), vec3(xa + 0.12, ya + 5.25, -1.5), 0.36);
+    lg = min(lg, logs(p, vec3(xb, yb - 0.2, -1.5), vec3(xb - 0.12, yb + 5.25, -1.5), 0.36));
+    lg = min(lg, logs(p, vec3(xa - 1.2, fl(xa) + 5.05, -1.45), vec3(xb + 1.2, fl(xb) + 5.05, -1.45), 0.42));
+    lg += 0.035 * sin(atan(p.z + 1.5, p.x - xa) * 7.0) * step(p.y, ya + 5.0); res = un(res, vec2(lg * 0.8, 13.0));
+    // 가로지른 통나무에 매단 등불
+    vec3 o = vec3(15.5, fl(15.5) + 3.45, -0.75); vec3 q = p - o;
+    float rope = cone(p, vec4(o + vec3(0.0, 0.5, 0.0), 0.05), vec4(o + vec3(0.0, 1.45, -0.3), 0.05)); res = un(res, vec2(rope, 3.0));
+    res = un(res, vec2(ell(q, vec3(0.40, 0.48, 0.40)) * 0.8, 8.0));
+    float cap = min(cone(q, vec4(0.0, 0.42, 0.0, 0.34), vec4(0.0, 0.62, 0.0, 0.12)), box(q - vec3(0.0, -0.48, 0.0), vec3(0.34, 0.11, 0.34), 0.08)); res = un(res, vec2(cap * 0.9, 13.0));
+  }
+  // 흙에 박힌 돌
+  { vec2 g = p.xy / vec2(3.1, 2.7); vec2 id = floor(g); float h1 = hash3(vec3(id + uSeed * 13.0, 3.0)), h2 = hash3(vec3(id + uSeed * 7.0, 9.0)), h3 = hash3(vec3(id + uSeed * 3.0, 21.0));
+    vec2 c = (id + 0.5 + (vec2(h2, h3) - 0.5) * 0.35) * vec2(3.1, 2.7); float rr = 0.22 + 0.42 * h3 * h3;
+    if (h1 > 0.45 && hole(c) > 0.95 + rr && (uVar > 0.5 || turf(c) > 2.0)){ vec3 e = p - vec3(c, 1.55); e.xy = rot(h2 * 3.0) * e.xy; res = un(res, vec2(ell(e, vec3(rr * 1.35, rr, rr * 1.1)) * 0.8, 2.0)); } }
+  // 굴 천장의 턱에서 늘어진 뿌리
+  if (uVar < 1.5) for (int i = ZERO; i < 5; i++){ float f = float(i), a = fract(sin(f * 12.9898 + uSeed * 4.1) * 43758.5453), b = fract(sin(f * 78.233 + uSeed * 9.7) * 43758.5453);
+    float x0 = i == 0 ? 4.0 + a * 3.0 : i == 1 ? 10.6 + a : i == 2 ? 13.6 + a * 1.5 : i == 3 ? 20.0 + a : 24.0 + a * 3.0; if (uVar < 0.5 && i < 2) continue;
+    float y0 = (i == 0 ? 7.9 : i == 4 ? 5.65 : fl(x0) + 6.5), ln = 0.9 + 1.1 * b; vec3 A = vec3(x0, y0 + 0.9, 1.5), M = vec3(x0 + (a - 0.5) * 0.7, y0 - ln * 0.35, 1.75), E = vec3(x0 + (b - 0.5) * 1.3, y0 - ln, 1.6);
+    float rt = smin(cone(p, vec4(A, 0.17), vec4(M, 0.10)), cone(p, vec4(M, 0.10), vec4(E, 0.03)), 0.08); rt = min(rt, cone(p, vec4(M, 0.07), vec4(M + vec3((a - 0.5) * 1.6, -0.5, 0.1), 0.02))); res = un(res, vec2(rt * 0.8, 3.0)); }
+  // 흙에 묻힌 것. 한 굴에는 소라 화석과 뼈, 다른 굴에는 등뼈와 갈비뼈가 있다
+  if (uVar > 0.5 && uVar < 1.5){
+    if (uSeed < 1.5){
+      vec3 q = p - vec3(11.9, 8.5, 1.85); float rr = length(q.xy), an = atan(q.y, q.x) / 6.2831853; float tn = clamp(floor(log(max(rr, 0.08) / 1.15) / log(1.75) - an + 0.5), -3.0, -1.0) ; float d = 1e3;
+      for (int i = 0; i < 2; i++){ float rc = 1.15 * pow(1.75, tn + float(i) + an); if (rc < 1.3) d = min(d, length(vec2(rr - rc, q.z)) - rc * 0.27 - 0.018 * sin(an * 150.0)); }
+      res = un(res, vec2(d * 0.55, 4.0));
+      vec3 b = p - vec3(18.3, 6.9, 2.05); b.xy = rot(0.55) * b.xy; float bn = cone(b, vec4(-0.9, 0.0, 0.0, 0.17), vec4(0.9, 0.0, 0.0, 0.17));
+      for (int i = 0; i < 2; i++){ float e = i == 0 ? -1.0 : 1.0; bn = smin(bn, min(length(b - vec3(e, 0.2, 0.0)), length(b - vec3(e, -0.2, 0.0))) - 0.27, 0.08); } res = un(res, vec2(bn * 0.9, 4.0));
+    } else {
+      float d = 1e3; for (int i = ZERO; i < 9; i++){ float f = float(i); vec3 o = vec3(10.6 + f * 0.82, 9.9 - f * 0.20 - 0.022 * f * f, 2.05); float q = 0.44 - 0.022 * f; d = min(d, ell(p - o, vec3(q * 1.15, q, q)));
+        d = min(d, cone(p, vec4(o, 0.11), vec4(o + vec3(-0.1, q + 0.28, 0.0), 0.05)));
+        if (i > 0 && i < 7){ float l = 1.55 * sin((f + 0.6) * 0.42); vec3 m = o + vec3(0.20, -l * 0.6, 0.20), e = o + vec3(0.16, -l * 1.2, 0.12); d = min(d, min(cone(p, vec4(o, 0.14), vec4(m, 0.13)), cone(p, vec4(m, 0.13), vec4(e, 0.07)))); } }
+      res = un(res, vec2(d * 0.8, 4.0));
+    }
+  }
+  return res;
+}
 #elif KIND == 10
 // 구렁이: 몸을 따라가는 점 스물넷을 이어 빚는다. 마지막 점에 머리가 달린다
 uniform vec4 uS[24];
@@ -692,7 +781,7 @@ vec2 map(vec3 p){
 #if KIND == 0
   vec3 bc = vec3(-0.75, uHead.y * 0.55, 0.0), bs = vec3(4.2, uHead.y * 0.62 + 0.8, 1.5);
 #else
-#if KIND == 6 || KIND == 7
+#if KIND == 6 || KIND == 7 || KIND == 12
   vec3 bc = vec3(0.0, 6.0, -5.0), bs = vec3(60.0, 30.0, 30.0);
 #elif KIND == 11
   bool low = uVar > 5.5 && uVar < 7.5;      // 바닥에 놓는 횃대와 모이통. 나머지는 높이 띄워 세운다
@@ -722,6 +811,9 @@ vec2 map(vec3 p){
     }
     r.x *= 0.80;
   }
+#if KIND == 12
+  return r;
+#endif
 #if KIND == 6 || KIND == 7
   float g6 = p.y + (vnoise(vec3(p.xz * 0.9, 2.0)) - 0.5) * 0.10 + (vnoise(vec3(p.xz * 3.0, 5.0)) - 0.5) * 0.03; r = un(r, vec2(g6 * 0.9, 9.0)); r = un(r, vec2(p.z + 16.0, 10.0));
   return r;
@@ -812,6 +904,10 @@ vec3 albedo(vec3 p, float id, out float gloss){
 #if KIND == 7
   if (id == 1.0){ c = mix(uP[0], uP[5], smoothstep(0.9, 1.15, b.z)); c *= 0.92 + 0.10 * sin(b.y * 2.6 + vnoise(b * 0.8) * 5.0); }
 #endif
+#if KIND == 12
+  // 흙은 켜켜이 빛깔이 조금씩 다르고, 파낸 자리의 턱은 다져져서 밝다
+  if (id == 1.0 && uVar < 2.5){ float w = (b.y + 2.25 * b.x / 31.0) * 1.15 + vnoise(vec3(b.xy * 0.35, 3.0)) * 3.0; c *= 0.93 + 0.13 * sin(w) ; c = mix(c, uP[5], 0.85 * smoothstep(0.95, 0.15, hole(b.xy))); }
+#endif
 #if KIND == 5
   if (id == 1.0) c = mix(c, vec3(0.012, 0.008, 0.007), smoothstep(0.02, -0.02, denHole(b) - 0.02) * smoothstep(1.55, 0.75, b.z));
 #endif
@@ -835,6 +931,9 @@ vec3 albedo(vec3 p, float id, out float gloss){
   else if (id == 9.0){ c = uGround; gloss = 0.10; } else if (id == 10.0){ c = mix(uWall, uWall * vec3(0.80, 0.90, 1.0), clamp(p.y / 14.0, 0.0, 1.0)); gloss = 0.02; }
 #if KIND == 10
   if (id == 5.0){ gloss = 0.95; return vec3(0.012, 0.011, 0.012); } if (id == 4.0){ gloss = 0.6; return c; }
+#endif
+#if KIND == 12
+  if (id == 8.0){ gloss = 0.5; return vec3(0.95, 0.60, 0.13); }
 #endif
   { float m = vnoise(b * 1.3 + 4.0) * 0.6 + vnoise(b * 5.0 + 9.0) * 0.4; if (id != 10.0) c *= 0.86 + 0.26 * m; }
   return c;
@@ -888,6 +987,9 @@ vec3 sky(vec3 d){
   // 방 안의 부드러운 빛: 위는 조금 차고 아래는 따뜻하다
   float k = 0.5 + 0.5 * d.y;
   vec3 c = mix(vec3(0.42, 0.36, 0.31), vec3(0.60, 0.68, 0.80), k) * 0.62;
+#if KIND == 12
+  return c;   // 흙더미의 가장자리에 흰 점이 끼지 않게 테두리 빛을 뺀다
+#endif
   c += vec3(1.0, 0.94, 0.86) * 1.3 * smoothstep(0.80, 0.97, dot(d, normalize(vec3(-0.85, 0.35, -0.35))));   // 뒤에서 드는 테두리 빛
   return c;
 }
@@ -897,16 +999,26 @@ vec3 cosDir(vec3 n){
   return normalize(n + s * 0.999);
 }
 
+#if KIND == 12
+/** 언덕 위의 하늘인가. 통로의 천장 뒤쪽이 하늘에 비치지 않게 가려낸다 */
+bool open12(vec2 p){ return uVar < 0.5 && (p.y > fl(p.x) + 8.5 || (p.y > fl(p.x) + 5.3 && turf(p) < 0.25 && p.x < 20.0)); }
+/** 흙판이 굴 속에 드리우는 그늘. 빛이 왼쪽 위에서 오므로 천장 쪽이 더 짙다. 마당에는 드리우지 않는다 */
+float shade12(vec2 p){ if (uVar > 1.5 || open12(p)) return 0.0; float d = -hole(p + vec2(-0.45, 1.0)), e = -hole(p); return (0.50 * smoothstep(1.5, -0.3, d) + 0.34 * smoothstep(3.6, 0.0, e)) * (uVar < 0.5 ? smoothstep(11.6, 13.0, p.x) : 1.0); }
+#endif
+
 void main(){
   vec2 px = gl_FragCoord.xy - uOrigin;
   gSeed = uint(gl_FragCoord.x) * 1973u + uint(gl_FragCoord.y) * 9277u + uint(uFrame) * 26699u + 1u; gSeed = pcg(gSeed);
   vec2 jit = vec2(rnd() + rnd(), rnd() + rnd()) * 0.75 - 0.75 + 0.5;
   vec2 xy = (px + jit - uCell * 0.5) * uScale;
   vec3 fw = normalize(vec3(0.0, -sin(uTilt), -cos(uTilt))), up = vec3(0.0, cos(uTilt), -sin(uTilt)), rt = vec3(1.0, 0.0, 0.0);
-  vec3 ro = vec3(uLook, 0.0) + rt * xy.x + up * xy.y - fw * (KIND == 6 || KIND == 7 ? 24.0 : (KIND == 11 ? 5.0 : 14.0)), rd = fw;
+  vec3 ro = vec3(uLook, 0.0) + rt * xy.x + up * xy.y - fw * (KIND == 6 || KIND == 7 || KIND == 12 ? 24.0 : (KIND == 11 ? 5.0 : 14.0)), rd = fw;
 
   vec3 col = vec3(0.0), thr = vec3(1.0); float alpha = 1.0;
-#if KIND == 7
+#if KIND == 12
+  // 이어 붙이는 그림이라 어디서나 빛이 같아야 한다. 등을 화소마다 같은 자리에 데리고 다닌다
+  vec3 LC = vec3(ro.x - 15.0, ro.y + 22.0, 30.0); float LR = 5.0; vec3 LE = vec3(1.0, 0.89, 0.74) * 92.0;
+#elif KIND == 7
   vec3 LC = vec3(-12.0, 17.0, 24.0); float LR = 5.0; vec3 LE = vec3(1.0, 0.86, 0.68) * 62.0;
 #elif KIND == 6
   vec3 LC = vec3(-18.0, 38.0, 31.0); float LR = 6.0; vec3 LE = vec3(1.0, 0.90, 0.76) * 58.0;
@@ -914,9 +1026,16 @@ void main(){
   vec3 LC = vec3(-3.6, 7.6, 6.2) * 1.6; float LR = 2.6; vec3 LE = vec3(1.0, 0.90, 0.76) * 33.0;
 #endif
   for (int b = ZERO; b < 4; b++){
-    float id; float t = march(ro, rd, KIND == 6 || KIND == 7 ? 80.0 : 40.0, id);
-    if (t < 0.0){ if (b == 0 && uSprite == 1) alpha = 0.0; col += thr * sky(rd); break; }
+    float id; float t = march(ro, rd, KIND == 6 || KIND == 7 ? 80.0 : KIND == 12 ? 34.0 : 40.0, id);
+    if (t < 0.0){ 
+#if KIND == 12
+      if (b == 0){ alpha = shade12(ro.xy + rd.xy * (ro.z / -rd.z)); break; }
+#endif
+      if (b == 0 && uSprite == 1) alpha = 0.0; col += thr * sky(rd); break; }
     vec3 p = ro + rd * t;
+#if KIND == 12
+    if (b == 0 && id == 7.0){ float k = (uVar < 0.5 ? smoothstep(11.75, 12.15, p.x + (vnoise(p * 2.2) - 0.5) * 0.7) : smoothstep(9.2, 11.9, p.x)) * smoothstep(21.8, 19.1, p.x); vec2 q = ro.xy + rd.xy * (ro.z / -rd.z); if (rnd() > k || open12(q)){ alpha = shade12(q); break; } }
+#endif
     if (b == 0 && uSprite == 1 && id == 9.0){
       if (uShadow < 0.01){ alpha = 0.0; break; }
       float an = rnd() * 2.0 * PI, uu = rnd() * 2.0 - 1.0; vec3 q = LC + LR * vec3(sqrt(1.0 - uu * uu) * vec2(cos(an), sin(an)), uu) - p; float ql = length(q);

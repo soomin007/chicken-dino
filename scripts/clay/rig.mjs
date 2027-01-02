@@ -215,3 +215,5 @@ export function logo({ w, h, colors }) {
 }
 /** 굴속에 있는 천적의 굴: 풀 대신 마른 짚이 덮여 있다 */
 export function denIn() { return { kind: 5, size: 1, left: -2.6, right: 3.2, top: 3.4, u: { uP: pal('6b4a32', '8f887c', '8f887c', 'c9a85c', 'd2b56a', 'c9a85c', 'c9a85c', 'c9a85c') } }; }
+/** 레벨 선택 화면의 땅. variant 0 마당에서 내려가는 언덕, 1 굴과 굴 사이, 2 구멍 없는 흙, 3 통로를 막은 흙더미. 색은 흙, 돌, 뿌리, 풀, 통로의 흙, 다져진 턱, 나무와 등불 */
+export function ground(variant, seed = 0) { return { kind: 12, size: 1, left: -13, right: 13, top: 14, u: { uP: pal('7d573c', 'a89c8c', '5b4230', '7f9f4a', '6b5647', 'a87c55', '9a6a3e', 'e6d9bd'), uVar: variant, uSeed: seed } }; }

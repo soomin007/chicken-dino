@@ -1,7 +1,7 @@
 // @ts-check
 // 앞으로 쓰일 그림을 조용히 미리 받아 둔다. 메인 화면과 처음 이야기와 지도를 보는 동안에 받아서,
 // 가게의 그림이나 다음 굴의 배경, 싸움에 나올 닭이 그때 가서 늦게 뜨지 않게 한다 [사용자 2027-01-01].
-import { everyFile, filesFor, prefetch, UI_BATTLE } from './assets.js';
+import { everyFile, filesFor, prefetch, UI_BATTLE, UI_MAP } from './assets.js';
 import { STAGES, BREED_ORDER, foesOf, modsOf } from './sim/data.js';
 import { roosterMask, battleLooks } from './looks.js';
 import { save } from './save.js';
@@ -16,7 +16,7 @@ export function warmStage(stage, before = []) {
 /** 하던 사람이 메인 화면을 보는 동안, 마당에 나와 있는 닭들과 다음에 싸울 굴의 그림을 받는다 */
 export function warmNext() {
   const { breeds, form } = modsOf(save.owned), next = STAGES.find((s) => !save.wins[s.id]) ?? STAGES[STAGES.length - 1];
-  if (next) warmStage(next, filesFor(breeds.map((breed) => `${breed}.${form[breed]}.idle`)));
+  if (next) warmStage(next, [...filesFor(breeds.map((breed) => `${breed}.${form[breed]}.idle`)), ...UI_MAP]);
 }
 
 /**
@@ -31,6 +31,7 @@ export function warm() {
   const roosters = new Set(filesFor(['rooster.'])), keep = new Set(filesFor(near));
   const first = [
     ...filesFor([`rooster.${mask}.`]),
+    ...UI_MAP,
     ...UI_BATTLE,
     ...STAGES.flatMap((stage) => filesFor(foesOf(stage).map((foe) => (foe === 'snake' ? 'snake.' : `${foe}.0.`)), [stage.scene])),
     ...filesFor(BREED_ORDER.map((breed) => `${breed}.`)),

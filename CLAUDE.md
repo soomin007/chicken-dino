@@ -15,7 +15,7 @@
   화면에 나오는 글을 고쳤으면 `node scripts/glyphs.mjs`를 돌린다. 글자 목록(`game/src/glyphs.js`), 제목 글꼴 파일(`game/assets/font/title.woff`), `game/index.html`의 자동 줄(본문 글꼴의 주소, 미리 받을 파일)을 다시 만든다.
   제목 글꼴은 카페24 써라운드에서 게임에 나오는 글자만 남긴 것이다(`scripts/font.py`, 파이썬과 fontTools가 있어야 한다). 옆에 둔 라이선스 글(`OFL.txt`)을 지우지 않는다.
   낡았으면 `shot.mjs`가 알린다. `shot.mjs`가 기다리는 안내 문구(`hintHas`)도 함께 고친다.
-  그림은 `node scripts/clay/game.mjs [이름]`으로 굽고 `python scripts/clay/gamepack.py`로 묶는다. 구운 장면을 다시 묶기만 하는 것은 굽기가 아니다.
+  그림은 `node scripts/clay/game.mjs [이름]`으로 굽고 `python scripts/clay/gamepack.py`로 묶는다. 레벨 선택 화면의 땅은 `map.mjs`와 `mappack.py`가 맡는다. 구운 장면을 다시 묶기만 하는 것은 굽기가 아니다.
   묶음은 종류와 모습별로 나뉘고, 게임은 그 화면에 나오는 묶음만 받는다(`game/src/assets.js`). 로딩을 건드렸으면 `node scripts/loadtime.mjs`로 첫 화면 시간을 잰다.
   시작하는 데 필요한 파일을 더하거나 뺐으면 `node scripts/stuck.mjs`도 돌린다. 파일이 하나씩 안 올 때 게임이 그래도 시작하는지, 안내하는 글이 뜨는지 본다.
   닭이나 천적을 고쳤으면 `ONLY=chick node scripts/play.mjs`처럼 닭 한 종류만 보내 본다. `npm run serve`로 직접 해 볼 수 있다.
