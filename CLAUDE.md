@@ -17,6 +17,7 @@
   낡았으면 `shot.mjs`가 알린다. `shot.mjs`가 기다리는 안내 문구(`hintHas`)도 함께 고친다.
   그림은 `node scripts/clay/game.mjs [이름]`으로 굽고 `python scripts/clay/gamepack.py`로 묶는다. 구운 장면을 다시 묶기만 하는 것은 굽기가 아니다.
   묶음은 종류와 모습별로 나뉘고, 게임은 그 화면에 나오는 묶음만 받는다(`game/src/assets.js`). 로딩을 건드렸으면 `node scripts/loadtime.mjs`로 첫 화면 시간을 잰다.
+  시작하는 데 필요한 파일을 더하거나 뺐으면 `node scripts/stuck.mjs`도 돌린다. 파일이 하나씩 안 올 때 게임이 그래도 시작하는지, 안내하는 글이 뜨는지 본다.
   닭이나 천적을 고쳤으면 `ONLY=chick node scripts/play.mjs`처럼 닭 한 종류만 보내 본다. `npm run serve`로 직접 해 볼 수 있다.
   잠깐 스쳐 가는 몸짓(감기, 삼키기, 내달리기)은 `node scripts/shot.mjs st-`가 그 순간에 규칙을 멈춰 세우고 찍는다.
   소리를 건드렸으면 `node scripts/sfxlevel.mjs`(효과음), `node scripts/soundlevel.mjs`(이야기), `node scripts/musiclevel.mjs`(배경음악의 크기와 이음매)로 잰다.

@@ -9,6 +9,15 @@ const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, de
 const page = await ctx.newPage();
 /** @type {string[]} */ const bad = [];
 /** @type {Map<string, number>} */ const got = new Map();
+/** @type {Set<import('playwright').Request>} */ const open = new Set();
+page.on('request', (r) => open.add(r)); page.on('requestfinished', (r) => open.delete(r)); page.on('requestfailed', (r) => open.delete(r));
+/** 중간에 멈추면 화면에 적힌 글과 아직 안 온 파일을 적고 끝낸다. 배포 직후에 한 번 메인 화면이 안 떴는데 이유를 적어 두지 않아 찾지 못한 일이 있었다(2027-01-02) */
+process.on('uncaughtException', async (e) => {
+  console.log('[멈춤] ' + String(e).split('\n')[0]);
+  console.log('화면의 글: ' + await page.evaluate(() => document.getElementById('app')?.innerText.slice(0, 200)).catch(() => '(읽지 못함)'));
+  console.log([...open].map((r) => '아직 안 옴: ' + r.url().slice(0, 160)).concat(bad.map((b) => '[문제] ' + b)).join('\n'));
+  process.exit(1);
+});
 page.on('console', (m) => { if (m.type() === 'error') bad.push('콘솔 오류: ' + m.text().slice(0, 200)); });
 page.on('pageerror', (e) => bad.push('스크립트 오류: ' + String(e).slice(0, 200)));
 page.on('requestfailed', (r) => bad.push('받지 못함: ' + r.url()));

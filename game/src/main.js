@@ -18,7 +18,8 @@ const root = /** @type {HTMLElement} */ (document.getElementById('app'));
 /** 기다리는 화면. index.html 에 처음부터 적혀 있어서 모듈을 받기 전에도 보인다 */
 const waitBox = /** @type {HTMLElement} */ (root.querySelector('.loading'));
 const waitText = /** @type {HTMLElement} */ (waitBox.querySelector('p'));
-const FAILED = '그림을 불러오지 못했어요. 페이지를 새로 고쳐 주세요.';
+/** index.html 에도 같은 글이 있다. 이 파일을 받지 못했을 때 쓴다 */
+const FAILED = '게임을 불러오지 못했어요\n페이지를 새로고침 해주세요';
 /** @type {{ close: () => void }|null} */
 let current = null;
 /** 효과음 묶음을 다 받으면 끝난다 @type {Promise<unknown>} */
@@ -86,7 +87,7 @@ async function story(next) {
   sound.music(null);
   const files = openingFiles();
   if (!loaded(files)) {
-    const text = '이야기책을 펴는 중이에요.';
+    const text = '이야기책을 펴는 중이에요';
     wait(text, 0);
     // 못 받은 그림이 있어도 이야기는 시작한다. 그 그림은 그릴 때 다시 받아 본다
     try { await fetchAll(files, (done, all) => wait(text, done / all)); } catch (e) { console.error(e); }
@@ -103,7 +104,7 @@ async function fight(index) {
   try {
     // 지도를 보는 동안 미리 받아 두므로 보통은 기다리지 않는다
     if (!loaded(files)) {
-      const text = '살금살금 굴로 내려가는 중이에요.';
+      const text = '살금살금 굴로 내려가는 중이에요';
       wait(text, 0);
       await fetchAll(files, (done, all) => wait(text, done / all));
     }
@@ -144,6 +145,8 @@ async function boot(kept) {
   sfx = queue('sfx', () => sound.fetchSfx());
   // 배경음악은 효과음을 다 받은 다음에 지도의 곡, 싸움의 곡 차례로 받는다. 급하게 받는 그림이 있으면 그 뒤로 밀린다
   sfx.then(() => queue('music-map', () => sound.fetchMusic('map'), true)).then(() => queue('music-battle', () => sound.fetchMusic('battle'), true));
+  // 너무 오래 걸리면 알리려고 index.html 이 켜 둔 시계를 끈다
+  clearTimeout(/** @type {any} */ (window).late);
   // 확인용: 주소에 ?story=7.2 를 붙이면 메인 화면을 거치지 않고 이야기의 그때를 바로 보여 준다
   if (new URLSearchParams(location.search).has('story')) story(showMain); else showMain();
 }

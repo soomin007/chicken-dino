@@ -51,10 +51,9 @@ h1, h2, h3, h4, p, ul { margin: 0; font-weight: 400; }
 ul { padding: 0; list-style: none; }
 p, li, span, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
 .nw { white-space: nowrap; }
-/* 기다리는 동안의 글은 글꼴이 오기 전에 보이므로, 중간에 모양이 바뀌지 않게 기기의 글꼴로 쓴다 */
-/* 기다리는 화면: 알이 흔들리고, 받은 만큼 속이 노랗게 차오른다 */
+/* 기다리는 화면: 알이 흔들리고, 받은 만큼 속이 노랗게 차오른다. 글이 두 문장이면 줄을 나눠 적는다 */
 .loading { height: 100%; display: grid; place-content: center; justify-items: center; gap: 0.9rem; color: var(--paper); font-family: var(--text); font-size: 1.05rem; text-align: center; }
-.loading p { min-height: 1.5em; }
+.loading p { min-height: 1.5em; white-space: pre-line; }
 .loading .warm { position: absolute; opacity: 0; font-family: var(--display); pointer-events: none; }
 .egg { width: 4.2rem; height: 5.25rem; overflow: visible; transform-origin: 50% 92%; animation: wobble 0.9s ease-in-out infinite; }
 .egg-shell { fill: var(--paper); }
