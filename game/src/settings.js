@@ -12,7 +12,7 @@ import { fetchTale, sampleTale } from './opening.js';
  * 음성 줄의 elevenlabs.io 는 ElevenLabs 가 무료 요금제로 만든 소리를 공개할 때 적으라고 한 출처 표시라서 지우지 않는다.
  * 출처는 페이지의 제목이 아니라 여기에 적는다 [사용자 2027-01-01: 크레딧 같은 데에 적으라고]
  */
-const CREDITS = /** @type {const} */ ([['음성', 'ElevenLabs (elevenlabs.io)'], ['배경음악', 'Suno'], ['효과음', 'USC Optical Sound Effects Library (CC0)'], ['글꼴', 'Bagel Fat One, Jua']]);
+const CREDITS = /** @type {const} */ ([['음성', 'ElevenLabs (elevenlabs.io)'], ['배경음악', 'Suno'], ['효과음', 'USC Optical Sound Effects Library (CC0)'], ['글꼴', '카페24 써라운드, 주아']]);
 /** 소리의 크기를 고르는 줄 */
 const LEVELS = /** @type {const} */ ([['music', '배경음악'], ['sfx', '효과음'], ['voice', '음성']]);
 /** 홈을 구르는 알. 한 눈금을 옮길 때마다 이만큼 돈다(도) */

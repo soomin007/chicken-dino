@@ -402,7 +402,7 @@ for (const sc of SCENES) {
   await page.goto(`http://127.0.0.1:${PORT}/${sc.query ?? ''}`);
   await page.waitForSelector('.main-screen, .opening', { timeout: 20000 });
   // 화면이 뜬 순간에 그 글자의 글꼴 조각이 다 와 있어야 글자가 나중에 몇 개씩 따로 바뀌지 않는다
-  const fontsReady = await page.evaluate(() => { const t = document.getElementById('app')?.textContent ?? ''; return document.fonts.check('16px Jua', t) && document.fonts.check('16px "Bagel Fat One"', t); });
+  const fontsReady = await page.evaluate(() => { const t = document.getElementById('app')?.textContent ?? ''; return document.fonts.check('16px Jua', t) && document.fonts.check('16px "Cafe24 Ssurround"', t); });
   if (!fontsReady) errors.push('글꼴이 덜 온 채로 화면이 떴음 (인터넷이 느릴 때에도 이렇게 나옴)');
   if (!sc.main && sc.save) { await page.click('.start'); await page.waitForSelector('.map'); }
   await page.waitForTimeout(700);

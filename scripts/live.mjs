@@ -37,6 +37,7 @@ await page.waitForSelector('.battle', { timeout: 60000 });
 const tFight = Date.now() - t0;
 // 뒤에서 받는 효과음과 배경음악까지 기다린다(길어야 60초)
 const base = new URL(SITE).pathname, sounds = ['assets/sfx.mp3', 'assets/music/map.mp3', 'assets/music/battle.mp3'];
+if (!got.has(base + 'assets/font/title.woff') || !await page.evaluate(() => document.fonts.check('20px "Cafe24 Ssurround"', '닭'))) bad.push('제목 글꼴을 받지 못함');
 for (let i = 0; i < 120 && !sounds.every((s) => got.has(base + s)); i++) await page.waitForTimeout(500);
 const tSound = Date.now() - t0;
 for (const s of sounds) if (!got.has(base + s)) bad.push('받지 못함: ' + s);

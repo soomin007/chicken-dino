@@ -18,7 +18,8 @@ https://soomin007.github.io/chicken-dino/ 에서 바로 해 볼 수 있습니다
 - 이야기의 목소리는 [ElevenLabs](https://elevenlabs.io)(elevenlabs.io)로 만들었습니다.
 - 배경음악 두 곡(Cozy Farm Morning, The Villagers' Counter-March)은 [Suno](https://suno.com)로 만들었습니다.
 - 효과음은 인터넷 아카이브의 [USC Optical Sound Effects Library](https://archive.org/details/usc-sound-effect-archive)(CC0)에서 잘라 썼습니다. 소리마다의 출처는 [docs/효과음-출처.md](docs/효과음-출처.md)에 있습니다.
-- 글꼴은 Google Fonts의 Bagel Fat One과 Jua입니다.
+- 제목과 숫자에는 [카페24](https://fonts.cafe24.com)가 SIL 오픈 폰트 라이선스로 내놓은 카페24 써라운드를 씁니다. 게임에 나오는 글자만 남긴 파일(`game/assets/font/title.woff`)이며, 라이선스 전문은 [OFL.txt](game/assets/font/OFL.txt)에 있습니다.
+- 나머지 글은 Google Fonts의 Jua입니다. 로고는 Google Fonts의 Bagel Fat One으로 쓴 글자를 점토처럼 빚은 그림입니다.
 
 게임에서는 설정 창의 맨 밑에 있는 크레딧 단추를 누르면 같은 출처를 볼 수 있습니다.
 

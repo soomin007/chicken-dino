@@ -131,7 +131,7 @@ async function boot(kept) {
   const text = GLYPHS + ' 0123456789.,/+!?()';
   /** @param {string} font */
   const font = (font) => (document.fonts ? document.fonts.load(font, text) : Promise.resolve()).then(step, step);
-  const fonts = Promise.all([font('20px Jua'), font('20px "Bagel Fat One"')]);
+  const fonts = Promise.all([font('20px Jua'), font('20px "Cafe24 Ssurround"')]);
   /** @type {Promise<unknown>|null} */ let first = null;
   try {
     await loadAtlas(); step();

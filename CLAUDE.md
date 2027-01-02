@@ -12,7 +12,8 @@
   세 판을 해 본 사용자가 천적이 다 똑같고 닭의 특색이 약하다고 지적한 뒤 "나머지 레벨들도 다 그냥 일단 작업해줘"라고 했다. [사용자 2026-12-31]
   다섯 판의 세부는 클로드가 정했다(기획서의 '여덟 판을 만들면서 정한 것'). 아래 네 층은 사용자가 여덟 판을 해 본 뒤에 정한다.
 - 고친 뒤에는 `npx tsc -p game/jsconfig.json`, `node scripts/play.mjs`(규칙), `node scripts/shot.mjs`(화면)를 바뀐 곳에 맞춰 돌린다.
-  화면에 나오는 글을 고쳤으면 `node scripts/glyphs.mjs`를 돌린다. 글자 목록(`game/src/glyphs.js`)과 `game/index.html`의 자동 줄(글꼴 주소, 미리 받을 파일)을 다시 만든다.
+  화면에 나오는 글을 고쳤으면 `node scripts/glyphs.mjs`를 돌린다. 글자 목록(`game/src/glyphs.js`), 제목 글꼴 파일(`game/assets/font/title.woff`), `game/index.html`의 자동 줄(본문 글꼴의 주소, 미리 받을 파일)을 다시 만든다.
+  제목 글꼴은 카페24 써라운드에서 게임에 나오는 글자만 남긴 것이다(`scripts/font.py`, 파이썬과 fontTools가 있어야 한다). 옆에 둔 라이선스 글(`OFL.txt`)을 지우지 않는다.
   낡았으면 `shot.mjs`가 알린다. `shot.mjs`가 기다리는 안내 문구(`hintHas`)도 함께 고친다.
   그림은 `node scripts/clay/game.mjs [이름]`으로 굽고 `python scripts/clay/gamepack.py`로 묶는다. 구운 장면을 다시 묶기만 하는 것은 굽기가 아니다.
   묶음은 종류와 모습별로 나뉘고, 게임은 그 화면에 나오는 묶음만 받는다(`game/src/assets.js`). 로딩을 건드렸으면 `node scripts/loadtime.mjs`로 첫 화면 시간을 잰다.
